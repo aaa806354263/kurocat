@@ -707,6 +707,27 @@ fn set_dragging(state: State<'_, AppState>, dragging: bool) {
 
 // --- Pet throw / slingshot ballistic physics (Windows) ---
 // Window movement is native (`SetWindowPos`), so launch physics must live here.
+
+// Temporary file logger so we can see exactly where the throw/slingshot gesture pipeline
+// stops on a real machine (the GUI app has no console). Logs land in the user's temp dir.
+#[cfg(windows)]
+fn gesture_log(msg: &str) {
+    use std::io::Write;
+    use std::time::{SystemTime, UNIX_EPOCH};
+    let path = std::env::temp_dir().join("kurocat_gesture.log");
+    let ms = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_millis())
+        .unwrap_or(0);
+    if let Ok(mut f) = std::fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(&path)
+    {
+        let _ = writeln!(f, "[{ms}] {msg}");
+    }
+}
+
 #[cfg(windows)]
 const THROW_VELOCITY_WINDOW_MS: u64 = 70; // sample window to measure release velocity
 #[cfg(windows)]
@@ -879,13 +900,20 @@ async fn start_pet_drag(app: AppHandle) -> bool {
         };
 
         let Some(win) = app.get_webview_window("main") else {
+            gesture_log("drag: NO main window -> false");
             return false;
         };
         let is_win7 = win_needs_win7_ulw();
         let hwnd_raw: isize = match win.hwnd() {
             Ok(h) => h.0 as isize,
-            Err(_) => return false,
+            Err(e) => {
+                gesture_log(&format!("drag: hwnd err {e} -> false"));
+                return false;
+            }
         };
+        gesture_log(&format!(
+            "drag: ENTER hwnd={hwnd_raw} win7={is_win7}"
+        ));
         let (start_wx, start_wy, win_w, win_h) = if is_win7 {
             match win7_layered::get_rect() {
                 Some((x, y, w, h)) => (x, y, w, h),
@@ -963,6 +991,11 @@ async fn start_pet_drag(app: AppHandle) -> bool {
             // let the pet keep flying with inertia (friction + edge bounce).
             let (tvx, tvy) = compute_throw_velocity(&samples);
             let speed = (tvx * tvx + tvy * tvy).sqrt();
+            gesture_log(&format!(
+                "drag: release samples={} speed={speed:.0} min={THROW_MIN_SPEED} throw={}",
+                samples.len(),
+                speed >= THROW_MIN_SPEED
+            ));
             if speed >= THROW_MIN_SPEED {
                 // Clamp so a violent flick can't send the pet past readable speed.
                 let scale = if speed > THROW_MAX_SPEED {
@@ -970,6 +1003,11 @@ async fn start_pet_drag(app: AppHandle) -> bool {
                 } else {
                     1.0
                 };
+                gesture_log(&format!(
+                    "drag: BALLISTIC launch vx={:.0} vy={:.0} scale={scale:.3}",
+                    tvx * scale,
+                    tvy * scale
+                ));
                 run_ballistic_physics(
                     hwnd_raw,
                     is_win7,
@@ -1012,13 +1050,20 @@ async fn start_pet_slingshot(app: AppHandle) -> bool {
         };
 
         let Some(win) = app.get_webview_window("main") else {
+            gesture_log("sling: NO main window -> false");
             return false;
         };
         let is_win7 = win_needs_win7_ulw();
         let hwnd_raw: isize = match win.hwnd() {
             Ok(h) => h.0 as isize,
-            Err(_) => return false,
+            Err(e) => {
+                gesture_log(&format!("sling: hwnd err {e} -> false"));
+                return false;
+            }
         };
+        gesture_log(&format!(
+            "sling: ENTER hwnd={hwnd_raw} win7={is_win7}"
+        ));
         let (start_wx, start_wy, win_w, win_h) = if is_win7 {
             match win7_layered::get_rect() {
                 Some((x, y, w, h)) => (x, y, w, h),
@@ -1101,8 +1146,17 @@ async fn start_pet_slingshot(app: AppHandle) -> bool {
                 lvx *= s;
                 lvy *= s;
             }
+            gesture_log(&format!(
+                "sling: release pull=({:.0},{:.0}) speed={speed:.0} min={THROW_MIN_SPEED} launch={}",
+                pull_x,
+                pull_y,
+                speed > THROW_MIN_SPEED
+            ));
             // Only launch if the pull was meaningful (avoid launching on a still double-click).
             if speed > THROW_MIN_SPEED {
+                gesture_log(&format!(
+                    "sling: BALLISTIC launch vx={lvx:.0} vy={lvy:.0}"
+                ));
                 run_ballistic_physics(
                     hwnd_raw, is_win7, last_x, last_y, win_w, win_h, lvx, lvy,
                 );
