@@ -735,7 +735,10 @@ const THROW_MIN_SPEED: f64 = 200.0; // px/s — below this a release is a plain 
 #[cfg(windows)]
 const THROW_MAX_SPEED: f64 = 6000.0; // px/s — clamp so a flick can't rocket off-screen forever
 #[cfg(windows)]
-const BALLISTIC_FRICTION: f64 = 0.90; // velocity multiplier per 1/60s
+const BALLISTIC_FRICTION: f64 = 0.94; // velocity multiplier per 1/60s
+// Tuning note (v5.3.3): was 0.90. At 0.90 the pet shed ~99.8% of its speed within one second
+// (distance ≈ v0/6.3), so a normal flick only slid ~95px — felt like "no throw". 0.94 lets a
+// flick carry ~1.7x further (distance ≈ v0/3.7) while still settling snappily via edge bounce.
 #[cfg(windows)]
 const BALLISTIC_BOUNCE: f64 = 0.55; // velocity retained when hitting a screen edge
 #[cfg(windows)]
