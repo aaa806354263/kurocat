@@ -1093,7 +1093,7 @@ async function bootstrap(): Promise<void> {
   //   • Double-click-drag-> slingshot: stretch an invisible band, release launches the pet opposite the pull.
   let lastPetDragDownAt = 0;
   const PET_DOUBLE_CLICK_MS = 320;
-  const handleCanvasMouseDown = async (e: MouseEvent) => {
+  const handleCanvasMouseDown = (e: MouseEvent) => {
     if (e.button === 0) {
       closeContextMenu();
       if (tailPickerOpen) {
@@ -1107,25 +1107,33 @@ async function bootstrap(): Promise<void> {
       }
       if (settings.clickThroughLocked && !altOverride && !e.altKey) return;
       const now = performance.now();
+      // Double-click detection must measure two PRESSES. The native drag/slingshot commands
+      // block on the Rust side until the button is released, so we must NOT await them here —
+      // otherwise the second press of a double-click can never be observed (the first invoke
+      // swallows the whole gesture). Fire-and-forget lets this handler return instantly so the
+      // next mousedown (the double-click's second press) is seen within PET_DOUBLE_CLICK_MS.
       const isSlingshot = now - lastPetDragDownAt <= PET_DOUBLE_CLICK_MS;
-      lastPetDragDownAt = now;
+      if (!isSlingshot) lastPetDragDownAt = now;
       canvas.classList.add('pet-dragging');
       canvas3d.classList.add('pet-dragging');
-      void invoke('set_dragging', { dragging: true });
-      try {
-        const command = isSlingshot ? 'start_pet_slingshot' : 'start_pet_drag';
-        const nativeHandled = await invoke<boolean>(command).catch(() => false);
-        if (!nativeHandled) {
-          await getCurrentWindow().startDragging();
-        }
-      } finally {
-        canvas.classList.remove('pet-dragging');
-        canvas3d.classList.remove('pet-dragging');
-        engine.onMouseUp('left');
-        engine3d?.onMouseUp('left');
-        void invoke('set_dragging', { dragging: false });
-        void invoke('save_window_pos');
-      }
+      const command = isSlingshot ? 'start_pet_slingshot' : 'start_pet_drag';
+      // The native command owns the whole gesture: it sets/clears the Rust `dragging` flag and
+      // saves window-pos on release. We must NOT await it (it blocks until mouseup, which would
+      // swallow the double-click's second press) and must NOT clear `dragging` here — the
+      // Z-order guard reads that flag to stand down during a drag, so clearing it early lets
+      // always-on-top enforcement fight the in-flight window.
+      invoke<boolean>(command)
+        .then((nativeHandled) => {
+          // Fallback to the OS drag loop only when the native path declines (non-Windows).
+          if (!nativeHandled) return getCurrentWindow().startDragging();
+        })
+        .catch(() => getCurrentWindow().startDragging());
+      // Purely visual: clear the drag cursor styling right away. The pet keeps following the
+      // pointer natively (Rust) and plays its throw/slingshot ballistic motion on release.
+      canvas.classList.remove('pet-dragging');
+      canvas3d.classList.remove('pet-dragging');
+      engine.onMouseUp('left');
+      engine3d?.onMouseUp('left');
     }
   };
   canvas.addEventListener('mousedown', handleCanvasMouseDown);
