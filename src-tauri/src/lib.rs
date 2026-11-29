@@ -732,21 +732,30 @@ fn gesture_log(msg: &str) {
 const THROW_VELOCITY_WINDOW_MS: u64 = 70; // sample window to measure release velocity
 #[cfg(windows)]
 const THROW_MIN_SPEED: f64 = 200.0; // px/s — below this a release is a plain drop, not a throw
+// --- Gravity-projectile model, ported from the "蓝鲸桌宠" (whale_pet_standalone) original ---
+// The friction-only model felt flat ("弹射不如原版丝滑"): no gravity meant the pet just glided
+// horizontally and bled off speed uniformly, never arcing down to the taskbar and bouncing.
+// The original is a gravity throw-body: vy accelerates downward, the pet arcs to a floor at the
+// bottom of the virtual screen, bounces vertically (restitution), then slides with ground
+// friction. This is the behavior the user wants copied, so these constants mirror the original's
+// physics.py integration parameters.
 #[cfg(windows)]
-const THROW_MAX_SPEED: f64 = 6000.0; // px/s — clamp so a flick can't rocket off-screen forever
+const GRAVITY: f64 = 1400.0; // px/s^2 — downward acceleration
 #[cfg(windows)]
-const BALLISTIC_FRICTION: f64 = 0.94; // velocity multiplier per 1/60s
-// Tuning note (v5.3.3): was 0.90. At 0.90 the pet shed ~99.8% of its speed within one second
-// (distance ≈ v0/6.3), so a normal flick only slid ~95px — felt like "no throw". 0.94 lets a
-// flick carry ~1.7x further (distance ≈ v0/3.7) while still settling snappily via edge bounce.
+const RESTITUTION: f64 = 0.68; // velocity retained on a bounce (walls + floor), per-axis
 #[cfg(windows)]
-const BALLISTIC_BOUNCE: f64 = 0.55; // velocity retained when hitting a screen edge
+const GROUND_FRICTION: f64 = 2.5; // ground deceleration applied to vx while on the floor
 #[cfg(windows)]
-const BALLISTIC_STOP_SPEED: f64 = 40.0; // px/s — below this the pet settles
+const WALL_STOP_VX: f64 = 60.0; // a weak wall hit (|vx| below this) drops to zero
 #[cfg(windows)]
-const SLINGSHOT_LAUNCH_FACTOR: f64 = 9.0; // px of pull -> px/s of launch speed
+const BOUNCE_STOP_VY: f64 = 90.0; // a weak floor bounce (|vy| below this) settles vertically
 #[cfg(windows)]
-const SLINGSHOT_MAX_SPEED: f64 = 7000.0; // px/s — cap slingshot power
+const DEAD_ZONE_SPEED: f64 = 120.0; // below this AND on the floor -> pet comes to rest
+#[cfg(windows)]
+const MAX_SPEED: f64 = 3000.0; // soft-saturation cap for launch speed (see soft_clamp)
+// Retained from the friction model for the launch cap and weak-release threshold. The
+// slingshot's launch magnitude is now soft-clamped to MAX_SPEED instead of a hard 7000 cap, so
+// a very hard pull saturates near 3000 rather than rocketing off-screen.
 
 /// Move the transparent pet window to a physical position, handling Win7 ULW overlay.
 #[cfg(windows)]
@@ -805,7 +814,24 @@ fn compute_throw_velocity(samples: &[(Instant, i32, i32)]) -> (f64, f64) {
     (vx, vy)
 }
 
-/// Slide the pet window ballistically with friction + screen-edge bounce until it settles.
+/// Soft-saturate a launch speed so it can never exceed `MAX_SPEED`. At low speeds this is almost
+/// identity (a normal flick passes through unchanged); at very hard pulls it eases toward the cap
+/// instead of hard-clipping, so the launch never feels like it hit a ceiling. Mirrors the
+/// original's `soft_clamp`.
+#[cfg(windows)]
+fn soft_clamp(speed: f64, cap: f64) -> f64 {
+    if speed <= 0.0 {
+        0.0
+    } else {
+        cap * (1.0 - (-speed / cap).exp())
+    }
+}
+
+/// Slide the pet window ballistically — gravity + floor bounce + ground friction — until it
+/// settles on the floor (ported from the "蓝鲸桌宠" original). The launch velocity `vx, vy` is
+/// soft-clamped to `MAX_SPEED`; gravity then arcs the pet down to a floor at the bottom of the
+/// virtual screen, where it bounces vertically (restitution) and slides with ground friction
+/// until its speed drops below `DEAD_ZONE_SPEED` while resting on the floor.
 #[cfg(windows)]
 fn run_ballistic_physics(
     hwnd_raw: isize,
@@ -834,6 +860,9 @@ fn run_ballistic_physics(
     let v_right = v_left + v_w.max(320);
     let v_bottom = v_top + v_h.max(240);
 
+    // Floor: the pet "lands" when its bottom edge reaches the bottom of the virtual screen.
+    let floor_y = v_bottom - win_h;
+
     // Mirror clamp_pet_drag_position padding so the pet can't vanish off-screen.
     let top_headroom = ((win_h as f64) * 0.17).round() as i32;
     let side_margin = ((win_w as f64) * 0.10).round() as i32;
@@ -841,44 +870,68 @@ fn run_ballistic_physics(
     let min_x = v_left - side_margin;
     let max_x = (v_right - win_w + side_margin).max(min_x);
     let min_y = v_top - top_headroom;
-    let max_y = (v_bottom - min_visible_h).max(min_y);
+    // The floor (bottom of the screen) is the resting surface, not an upper clamp.
+    let max_y = floor_y.max(min_y);
+
+    // Soft-clamp the launch magnitude to MAX_SPEED (per-axis preserved via scaling).
+    let speed = (vx * vx + vy * vy).sqrt();
+    let capped = soft_clamp(speed, MAX_SPEED);
+    if speed > 0.0 && capped < speed {
+        let s = capped / speed;
+        vx *= s;
+        vy *= s;
+    }
+    gesture_log(&format!(
+        "physics: launch vx={vx:.0} vy={vy:.0} floor={floor_y} bounds=({min_x},{min_y})..({max_x},{max_y})"
+    ));
 
     let hwnd = hwnd_raw as HWND;
     let mut last_time = Instant::now();
 
     loop {
         let now = Instant::now();
-        let dt = now.duration_since(last_time).as_secs_f64().max(0.001);
+        let dt = now.duration_since(last_time).as_secs_f64().max(0.001).min(0.05);
         last_time = now;
 
+        // Gravity pulls the pet down each step (the arc that the friction model lacked).
+        vy += GRAVITY * dt;
         wx += (vx * dt).round() as i32;
         wy += (vy * dt).round() as i32;
 
-        // Bounce off virtual-screen bounds.
+        // Left/right walls: reflect horizontal velocity with restitution; a weak hit stops flat.
         if wx <= min_x {
             wx = min_x;
-            vx = -vx * BALLISTIC_BOUNCE;
+            vx = if vx.abs() < WALL_STOP_VX { 0.0 } else { vx.abs() * RESTITUTION };
         } else if wx >= max_x {
             wx = max_x;
-            vx = -vx * BALLISTIC_BOUNCE;
+            vx = if vx.abs() < WALL_STOP_VX { 0.0 } else { -vx.abs() * RESTITUTION };
         }
+
+        // Ceiling: reflect downward.
         if wy <= min_y {
             wy = min_y;
-            vy = -vy * BALLISTIC_BOUNCE;
+            vy = vy.abs() * RESTITUTION;
         } else if wy >= max_y {
+            // Floor contact: apply ground friction to horizontal slide, bounce vertically.
             wy = max_y;
-            vy = -vy * BALLISTIC_BOUNCE;
+            vx *= (1.0 - GROUND_FRICTION * dt).max(0.0);
+            if vy.abs() < BOUNCE_STOP_VY {
+                vy = 0.0;
+            } else {
+                vy = -vy.abs() * RESTITUTION;
+            }
         }
 
         move_pet_window(hwnd, is_win7, wx, wy);
 
-        // Frame-rate independent friction.
-        let friction = BALLISTIC_FRICTION.powf(dt * 60.0);
-        vx *= friction;
-        vy *= friction;
-
+        // The pet comes to rest only when it is slow AND resting on the floor — so a bounce's
+        // brief low-speed apex mid-air doesn't prematurely end the flight.
         let speed = (vx * vx + vy * vy).sqrt();
-        if speed < BALLISTIC_STOP_SPEED {
+        if speed < DEAD_ZONE_SPEED && (wy - max_y).abs() < 2 {
+            gesture_log(&format!(
+                "physics: settle at ({wx},{wy}) speed={speed:.0} floor_hit={}",
+                (wy - max_y).abs() < 2
+            ));
             break;
         }
         std::thread::sleep(Duration::from_millis(8));
@@ -1000,16 +1053,11 @@ async fn start_pet_drag(app: AppHandle) -> bool {
                 speed >= THROW_MIN_SPEED
             ));
             if speed >= THROW_MIN_SPEED {
-                // Clamp so a violent flick can't send the pet past readable speed.
-                let scale = if speed > THROW_MAX_SPEED {
-                    THROW_MAX_SPEED / speed
-                } else {
-                    1.0
-                };
+                // Magnitude is soft-saturated inside run_ballistic_physics (soft_clamp to
+                // MAX_SPEED), so no hard cap here — pass the measured velocity through unchanged.
                 gesture_log(&format!(
-                    "drag: BALLISTIC launch vx={:.0} vy={:.0} scale={scale:.3}",
-                    tvx * scale,
-                    tvy * scale
+                    "drag: BALLISTIC launch vx={:.0} vy={:.0}",
+                    tvx, tvy
                 ));
                 run_ballistic_physics(
                     hwnd_raw,
@@ -1018,8 +1066,8 @@ async fn start_pet_drag(app: AppHandle) -> bool {
                     last_y,
                     win_w,
                     win_h,
-                    tvx * scale,
-                    tvy * scale,
+                    tvx,
+                    tvy,
                 );
             }
 
@@ -1139,16 +1187,13 @@ async fn start_pet_slingshot(app: AppHandle) -> bool {
             }
 
             // Launch phase: pull vector = release cursor - anchor cursor. Launch opposite.
+            // Magnitude is soft-saturated inside run_ballistic_physics (soft_clamp to MAX_SPEED),
+            // so the raw launch velocity is passed through unchanged here.
             let pull_x = (release_pt.x - anchor.x) as f64;
             let pull_y = (release_pt.y - anchor.y) as f64;
-            let mut lvx = -pull_x * SLINGSHOT_LAUNCH_FACTOR;
-            let mut lvy = -pull_y * SLINGSHOT_LAUNCH_FACTOR;
+            let lvx = -pull_x * SLINGSHOT_LAUNCH_FACTOR;
+            let lvy = -pull_y * SLINGSHOT_LAUNCH_FACTOR;
             let speed = (lvx * lvx + lvy * lvy).sqrt();
-            if speed > SLINGSHOT_MAX_SPEED {
-                let s = SLINGSHOT_MAX_SPEED / speed;
-                lvx *= s;
-                lvy *= s;
-            }
             gesture_log(&format!(
                 "sling: release pull=({:.0},{:.0}) speed={speed:.0} min={THROW_MIN_SPEED} launch={}",
                 pull_x,
