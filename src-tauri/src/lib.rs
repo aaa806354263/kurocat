@@ -753,9 +753,11 @@ const BOUNCE_STOP_VY: f64 = 90.0; // a weak floor bounce (|vy| below this) settl
 const DEAD_ZONE_SPEED: f64 = 120.0; // below this AND on the floor -> pet comes to rest
 #[cfg(windows)]
 const MAX_SPEED: f64 = 3000.0; // soft-saturation cap for launch speed (see soft_clamp)
-// Retained from the friction model for the launch cap and weak-release threshold. The
-// slingshot's launch magnitude is now soft-clamped to MAX_SPEED instead of a hard 7000 cap, so
-// a very hard pull saturates near 3000 rather than rocketing off-screen.
+#[cfg(windows)]
+const SLINGSHOT_LAUNCH_FACTOR: f64 = 9.0; // px of pull -> px/s of launch speed (rubber-band stiffness)
+// THROW_MIN_SPEED is retained as the weak-release threshold; the launch magnitude is now
+// soft-clamped to MAX_SPEED (via soft_clamp inside run_ballistic_physics) instead of a hard cap,
+// so a very hard pull saturates near 3000 rather than rocketing off-screen.
 
 /// Move the transparent pet window to a physical position, handling Win7 ULW overlay.
 #[cfg(windows)]
