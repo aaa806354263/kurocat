@@ -766,14 +766,16 @@ const SLINGSHOT_LAUNCH_FACTOR: f64 = 12.6; // px of pull -> px/s of launch speed
 // THROW_MIN_SPEED is retained as the weak-release threshold; the launch magnitude is now
 // soft-clamped to MAX_SPEED (via soft_clamp inside run_ballistic_physics) instead of a hard cap,
 // so a very hard pull saturates near 4200 rather than rocketing off-screen.
-// --- v5.3.6 tuning (Will) ---
+// --- v5.3.7 tuning (Will) ---
 // Slingshot (double-click + drag) gets its OWN power multiplier so the rubber band can be tuned
 // independently from the plain drag-throw. Will asked for "+30% speed" on the double-click
 // slingshot specifically, on top of the +40% that v5.3.5 already applied to the base factor.
 // The multiplier is applied to the launch vector BEFORE the shared soft_clamp, so the boost is
 // real (not eaten by the cap) until the pet would saturate anyway.
+// v5.3.7: Will then asked to take 15% OFF the slingshot speed (1.3 -> 1.3 * 0.85 = 1.105).
+// Only the double-click slingshot is affected — the plain drag-throw keeps its v5.3.5 power.
 #[cfg(windows)]
-const SLINGSHOT_POWER_MULTIPLIER: f64 = 1.3; // +30% on top of SLINGSHOT_LAUNCH_FACTOR
+const SLINGSHOT_POWER_MULTIPLIER: f64 = 1.105; // 1.3 (v5.3.6) -15% => 1.105 (v5.3.7)
 
 
 /// Move the transparent pet window to a physical position, handling Win7 ULW overlay.
