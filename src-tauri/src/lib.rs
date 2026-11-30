@@ -259,6 +259,10 @@ pub struct AppState {
     pub menu_creating: Arc<AtomicBool>,
     pub menu_opened_at: Arc<Mutex<Instant>>,
     pub dragging: Arc<AtomicBool>,
+    /// True while the pet is in ballistic flight (throw / slingshot). The cursor guard reads this
+    /// to keep the window click-through-OFF during flight, so a left-click can grab the pet
+    /// mid-air (matching the original's behavior) instead of passing through it.
+    pub ballistic: Arc<AtomicBool>,
     pub mcp_enabled: Arc<AtomicBool>,
     pub update_banner_open: Arc<AtomicBool>,
     pub paused_guard: Arc<AtomicBool>,
@@ -752,12 +756,16 @@ const BOUNCE_STOP_VY: f64 = 90.0; // a weak floor bounce (|vy| below this) settl
 #[cfg(windows)]
 const DEAD_ZONE_SPEED: f64 = 120.0; // below this AND on the floor -> pet comes to rest
 #[cfg(windows)]
-const MAX_SPEED: f64 = 3000.0; // soft-saturation cap for launch speed (see soft_clamp)
+const MAX_SPEED: f64 = 4200.0; // soft-saturation cap for launch speed (see soft_clamp)
 #[cfg(windows)]
-const SLINGSHOT_LAUNCH_FACTOR: f64 = 9.0; // px of pull -> px/s of launch speed (rubber-band stiffness)
+const SLINGSHOT_LAUNCH_FACTOR: f64 = 12.6; // px of pull -> px/s of launch speed (rubber-band stiffness)
+// Tuning note (v5.3.5): launch power raised ~40% per Will — both throw and slingshot felt too
+// weak. MAX_SPEED 3000->4200 and SLINGSHOT_LAUNCH_FACTOR 9.0->12.6 are both x1.4, so a given
+// pull/flick now launches ~40% harder before soft-clamping. Gravity is unchanged, so the stronger
+// launch simply carries the pet further/faster along the same ballistic arc.
 // THROW_MIN_SPEED is retained as the weak-release threshold; the launch magnitude is now
 // soft-clamped to MAX_SPEED (via soft_clamp inside run_ballistic_physics) instead of a hard cap,
-// so a very hard pull saturates near 3000 rather than rocketing off-screen.
+// so a very hard pull saturates near 4200 rather than rocketing off-screen.
 
 /// Move the transparent pet window to a physical position, handling Win7 ULW overlay.
 #[cfg(windows)]
@@ -844,12 +852,27 @@ fn run_ballistic_physics(
     win_h: i32,
     mut vx: f64,
     mut vy: f64,
+    ballistic: Arc<AtomicBool>,
 ) {
     use windows_sys::Win32::Foundation::HWND;
+    use windows_sys::Win32::UI::Input::KeyboardAndMouse::{GetAsyncKeyState, VK_LBUTTON};
     use windows_sys::Win32::UI::WindowsAndMessaging::{
-        GetSystemMetrics, SM_CXVIRTUALSCREEN, SM_CYVIRTUALSCREEN, SM_XVIRTUALSCREEN,
-        SM_YVIRTUALSCREEN,
+        GetCursorPos, GetSystemMetrics, SM_CXVIRTUALSCREEN, SM_CYVIRTUALSCREEN,
+        SM_XVIRTUALSCREEN, SM_YVIRTUALSCREEN,
     };
+
+    // Latch the shared "in flight" flag so the cursor guard holds the window click-through-OFF
+    // for the whole flight — this is what lets a left-click grab the pet mid-air. Cleared when
+    // the loop exits (single statement after the loop covers both the catch-break and settle-break).
+    ballistic.store(true, Ordering::Relaxed);
+
+    // Mid-air catch: the caller keeps `dragging` latched true for the whole flight (so the cursor
+    // guard holds the window click-through-OFF). We poll the LEFT BUTTON here and, on a FRESH
+    // press that lands over the pet window, stop the flight immediately so the grab "sticks" —
+    // matching the 蓝鲸桌宠 behavior where a left-click catches the pet mid-air.
+    // Edge-detect (was-up -> now-down) so the button release that STARTED the throw/slingshot
+    // (still momentarily down at flight start) can't instantly re-catch the pet.
+    let mut prev_lbtn_down = false;
 
     let (v_left, v_top, v_w, v_h) = unsafe {
         (
@@ -900,6 +923,33 @@ fn run_ballistic_physics(
         wx += (vx * dt).round() as i32;
         wy += (vy * dt).round() as i32;
 
+        // Mid-air catch poll: a FRESH left-click (was-up -> now-down) with the cursor over the
+        // pet window stops the flight dead so the grab "sticks" (蓝鲸桌宠 parity).
+        let lbtn_down = unsafe { (GetAsyncKeyState(VK_LBUTTON as i32) as u16 & 0x8000) != 0 };
+        let fresh_click = lbtn_down && !prev_lbtn_down;
+        prev_lbtn_down = lbtn_down;
+        if fresh_click {
+            let mut cp = windows_sys::Win32::Foundation::POINT { x: 0, y: 0 };
+            if unsafe { GetCursorPos(&mut cp) } != 0
+                && cp.x >= wx
+                && cp.x < wx + win_w
+                && cp.y >= wy
+                && cp.y < wy + win_h
+            {
+                gesture_log(&format!(
+                    "physics: CAUGHT mid-air at ({wx},{wy}) cursor=({},{})",
+                    cp.x, cp.y
+                ));
+                // Zero velocity so the pet doesn't keep sliding after the loop breaks; the window
+                // is already click-through-OFF (dragging latched), so the click is captured and
+                // the next left-click-and-hold is handled by the normal start_pet_drag path.
+                vx = 0.0;
+                vy = 0.0;
+                move_pet_window(hwnd, is_win7, wx, wy);
+                break;
+            }
+        }
+
         // Left/right walls: reflect horizontal velocity with restitution; a weak hit stops flat.
         if wx <= min_x {
             wx = min_x;
@@ -938,6 +988,10 @@ fn run_ballistic_physics(
         }
         std::thread::sleep(Duration::from_millis(8));
     }
+
+    // Flight over (settled on the floor OR caught mid-air): release the guard flag so the window
+    // resumes its normal click-through behavior.
+    ballistic.store(false, Ordering::Relaxed);
 }
 
 /// Native 120Hz unclamped pointer drag on Windows:
@@ -997,6 +1051,7 @@ async fn start_pet_drag(app: AppHandle) -> bool {
         let state = app.state::<AppState>();
         state.dragging.store(true, Ordering::Relaxed);
         let dragging_flag = state.dragging.clone();
+        let ballistic_flag = state.ballistic.clone();
 
         let _ = tauri::async_runtime::spawn_blocking(move || {
             let mut last_x = start_wx;
@@ -1070,6 +1125,7 @@ async fn start_pet_drag(app: AppHandle) -> bool {
                     win_h,
                     tvx,
                     tvy,
+                    ballistic_flag,
                 );
             }
 
@@ -1143,6 +1199,7 @@ async fn start_pet_slingshot(app: AppHandle) -> bool {
         let state = app.state::<AppState>();
         state.dragging.store(true, Ordering::Relaxed);
         let dragging_flag = state.dragging.clone();
+        let ballistic_flag = state.ballistic.clone();
 
         let _ = tauri::async_runtime::spawn_blocking(move || {
             let hwnd = hwnd_raw as windows_sys::Win32::Foundation::HWND;
@@ -1208,7 +1265,7 @@ async fn start_pet_slingshot(app: AppHandle) -> bool {
                     "sling: BALLISTIC launch vx={lvx:.0} vy={lvy:.0}"
                 ));
                 run_ballistic_physics(
-                    hwnd_raw, is_win7, last_x, last_y, win_w, win_h, lvx, lvy,
+                    hwnd_raw, is_win7, last_x, last_y, win_w, win_h, lvx, lvy, ballistic_flag,
                 );
             }
 
@@ -2036,6 +2093,7 @@ fn start_hit_test_loop(
     settings: Arc<Mutex<AppSettings>>,
     menu_open: Arc<AtomicBool>,
     dragging: Arc<AtomicBool>,
+    ballistic: Arc<AtomicBool>,
     update_banner_open: Arc<AtomicBool>,
     paused_guard: Arc<AtomicBool>,
 ) {
@@ -2133,6 +2191,10 @@ fn start_hit_test_loop(
             let is_menu = menu_open.load(Ordering::Relaxed);
             let picker_bounds = *tail_picker_bounds.lock().unwrap();
             let is_drag = dragging.load(Ordering::Relaxed);
+            // During ballistic flight (throw / slingshot) keep the window click-through-OFF so a
+            // left-click can grab the pet mid-air (蓝鲸桌宠 parity). The native physics loop
+            // latches `dragging` too, but this guard flag is the authoritative "in flight" signal.
+            let is_ballistic = ballistic.load(Ordering::Relaxed);
             let is_banner = update_banner_open.load(Ordering::Relaxed);
 
             // Continuous ADR-0096-style Windows Z-order guard for borderless & FSO fullscreen games:
@@ -2262,7 +2324,7 @@ fn start_hit_test_loop(
             let over_tail_picker =
                 inside && tail_picker_captures_cursor(picker_bounds, rx, ry, !is_win7_ulw);
 
-            let should_ignore = if is_drag || over_banner || over_tail_picker {
+            let should_ignore = if is_drag || is_ballistic || over_banner || over_tail_picker {
                 false
             } else if effective_locked {
                 true
@@ -2646,6 +2708,7 @@ pub fn run() {
     let menu_creating = Arc::new(AtomicBool::new(false));
     let menu_opened_at = Arc::new(Mutex::new(Instant::now() - Duration::from_secs(10)));
     let dragging = Arc::new(AtomicBool::new(false));
+    let ballistic = Arc::new(AtomicBool::new(false));
     let mcp_enabled = Arc::new(AtomicBool::new(initial_settings.mcp_enabled));
     let update_banner_open = Arc::new(AtomicBool::new(false));
     let paused_guard = Arc::new(AtomicBool::new(false));
@@ -2653,6 +2716,7 @@ pub fn run() {
     let settings_for_setup = settings_arc.clone();
     let menu_for_setup = menu_open.clone();
     let drag_for_setup = dragging.clone();
+    let ballistic_for_guard = ballistic.clone();
     let mcp_for_setup = mcp_enabled.clone();
     let banner_for_setup = update_banner_open.clone();
     let paused_for_setup = paused_guard.clone();
@@ -2665,6 +2729,7 @@ pub fn run() {
             menu_creating,
             menu_opened_at,
             dragging,
+            ballistic,
             mcp_enabled,
             update_banner_open,
             paused_guard,
@@ -2776,6 +2841,7 @@ pub fn run() {
                 settings_for_setup,
                 menu_for_setup,
                 drag_for_setup,
+                ballistic_for_guard,
                 banner_for_setup,
                 paused_for_setup,
             );
