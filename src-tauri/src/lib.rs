@@ -766,6 +766,15 @@ const SLINGSHOT_LAUNCH_FACTOR: f64 = 12.6; // px of pull -> px/s of launch speed
 // THROW_MIN_SPEED is retained as the weak-release threshold; the launch magnitude is now
 // soft-clamped to MAX_SPEED (via soft_clamp inside run_ballistic_physics) instead of a hard cap,
 // so a very hard pull saturates near 4200 rather than rocketing off-screen.
+// --- v5.3.6 tuning (Will) ---
+// Slingshot (double-click + drag) gets its OWN power multiplier so the rubber band can be tuned
+// independently from the plain drag-throw. Will asked for "+30% speed" on the double-click
+// slingshot specifically, on top of the +40% that v5.3.5 already applied to the base factor.
+// The multiplier is applied to the launch vector BEFORE the shared soft_clamp, so the boost is
+// real (not eaten by the cap) until the pet would saturate anyway.
+#[cfg(windows)]
+const SLINGSHOT_POWER_MULTIPLIER: f64 = 1.3; // +30% on top of SLINGSHOT_LAUNCH_FACTOR
+
 
 /// Move the transparent pet window to a physical position, handling Win7 ULW overlay.
 #[cfg(windows)]
@@ -1248,13 +1257,15 @@ async fn start_pet_slingshot(app: AppHandle) -> bool {
             // Launch phase: pull vector = release cursor - anchor cursor. Launch opposite.
             // Magnitude is soft-saturated inside run_ballistic_physics (soft_clamp to MAX_SPEED),
             // so the raw launch velocity is passed through unchanged here.
+            // v5.3.6: the slingshot gets its own +30% multiplier (Will) so the rubber band is
+            // stronger than the plain drag-throw, which stays at the v5.3.5 base factor.
             let pull_x = (release_pt.x - anchor.x) as f64;
             let pull_y = (release_pt.y - anchor.y) as f64;
-            let lvx = -pull_x * SLINGSHOT_LAUNCH_FACTOR;
-            let lvy = -pull_y * SLINGSHOT_LAUNCH_FACTOR;
+            let lvx = -pull_x * SLINGSHOT_LAUNCH_FACTOR * SLINGSHOT_POWER_MULTIPLIER;
+            let lvy = -pull_y * SLINGSHOT_LAUNCH_FACTOR * SLINGSHOT_POWER_MULTIPLIER;
             let speed = (lvx * lvx + lvy * lvy).sqrt();
             gesture_log(&format!(
-                "sling: release pull=({:.0},{:.0}) speed={speed:.0} min={THROW_MIN_SPEED} launch={}",
+                "sling: release pull=({:.0},{:.0}) speed={speed:.0} min={THROW_MIN_SPEED} mult={SLINGSHOT_POWER_MULTIPLIER} launch={}",
                 pull_x,
                 pull_y,
                 speed > THROW_MIN_SPEED
