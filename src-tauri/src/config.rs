@@ -284,6 +284,86 @@ pub fn try_save_settings(settings: &AppSettings) -> std::io::Result<()> {
     result
 }
 
+/// Read the ACTUAL current autostart registration state from the OS.
+///
+/// Used by the startup self-heal: the persisted `autostart` flag in settings.json can
+/// drift out of sync with the real registry entry (e.g. the registry entry was removed
+/// by a cleaner, an uninstall/reinstall cycle, or the toggle was written to disk while the
+/// registry write silently failed). Comparing against the real registry state lets the app
+/// reconcile the two instead of trusting the stale flag.
+///
+/// Returns `true` when an autostart entry pointing at this executable exists.
+#[cfg(windows)]
+pub fn windows_autostart_registered() -> bool {
+    use std::ffi::OsStr;
+    use std::os::windows::ffi::OsStrExt;
+    use windows_sys::Win32::System::Registry::{
+        RegCloseKey, RegOpenKeyExW, RegQueryValueExW, HKEY, HKEY_CURRENT_USER, KEY_QUERY_VALUE,
+        REG_SZ,
+    };
+
+    fn to_wide(s: &str) -> Vec<u16> {
+        OsStr::new(s)
+            .encode_wide()
+            .chain(std::iter::once(0))
+            .collect()
+    }
+
+    let subkey = to_wide("Software\\Microsoft\\Windows\\CurrentVersion\\Run");
+    let value_name = to_wide("KuroCat");
+
+    unsafe {
+        let mut hkey: HKEY = std::ptr::null_mut();
+        let status = RegOpenKeyExW(
+            HKEY_CURRENT_USER,
+            subkey.as_ptr(),
+            0,
+            KEY_QUERY_VALUE,
+            &mut hkey,
+        );
+        if status != 0 {
+            return false;
+        }
+
+        let mut buf: Vec<u16> = vec![0; 1024];
+        let mut bytes: u32 = (buf.len() * std::mem::size_of::<u16>()) as u32;
+        let mut kind: u32 = 0;
+        let st = RegQueryValueExW(
+            hkey,
+            value_name.as_ptr(),
+            std::ptr::null_mut(),
+            &mut kind,
+            buf.as_mut_ptr() as *mut u8,
+            &mut bytes,
+        );
+        RegCloseKey(hkey);
+
+        if st != 0 || kind != REG_SZ {
+            return false;
+        }
+        // Strip the trailing NUL and decode to compare the target path.
+        let len = (bytes as usize / std::mem::size_of::<u16>()).saturating_sub(1);
+        let text = String::from_utf16_lossy(&buf[..len]);
+        let expected = std::env::current_exe()
+            .map(|p| p.to_string_lossy().to_string())
+            .unwrap_or_default();
+        // Accept a match on the exe path regardless of quoting / trailing arguments.
+        let normalized = text.replace('"', "");
+        normalized.eq_ignore_ascii_case(&expected)
+            || normalized
+                .split_whitespace()
+                .next()
+                .is_some_and(|first| first.eq_ignore_ascii_case(&expected))
+    }
+}
+
+/// Non-Windows platforms: the app relies on the platform-native mechanism, so we report
+/// "not registered" and let the caller's platform-specific writer handle it.
+#[cfg(not(windows))]
+pub fn windows_autostart_registered() -> bool {
+    false
+}
+
 #[cfg(windows)]
 pub fn set_windows_autostart(enabled: bool) -> Result<(), String> {
     use std::ffi::OsStr;

@@ -354,7 +354,12 @@ fn update_settings(app: AppHandle, state: State<'_, AppState>, mut patch: AppSet
             s.obs_enabled && s.obs_hide_pet,
         )
     };
-    if patch.autostart != prev_autostart {
+    // Write the autostart registration unconditionally (idempotent), not only when the flag
+    // changes. The registry write is cheap and this guarantees the OS state always matches
+    // the saved intent — the old "only on change" logic let a missing/failed registry entry
+    // survive forever while the settings file still claimed autostart was ON.
+    // (v5.3.8)
+    if patch.autostart != prev_autostart || patch.autostart {
         let _ = set_windows_autostart(patch.autostart);
     }
 
@@ -1979,6 +1984,52 @@ pub fn win_restart_as_admin(app: AppHandle) {
     });
 }
 
+/// Single-instance guard for Windows (v5.3.8).
+///
+/// With autostart enabled, the app is launched at logon — but the user may already have a
+/// copy running from a manual start. Without a guard that produces TWO cats on the desktop
+/// (and two MCP servers fighting over the same port). A named mutex lets the second launch
+/// detect the first and exit immediately.
+///
+/// The handle is intentionally leaked (never closed) so it lives as long as the process —
+/// closing it would release the mutex and let a third instance in.
+#[cfg(windows)]
+fn win_claim_single_instance() -> bool {
+    use std::ffi::OsStr;
+    use std::os::windows::ffi::OsStrExt;
+    use windows_sys::Win32::Foundation::{CloseHandle, GetLastError, ERROR_ALREADY_EXISTS};
+    use windows_sys::Win32::System::Threading::CreateMutexW;
+
+    fn to_wide(s: &str) -> Vec<u16> {
+        OsStr::new(s)
+            .encode_wide()
+            .chain(std::iter::once(0))
+            .collect()
+    }
+
+    // A per-user mutex so two different Windows users can each run their own pet.
+    let name = to_wide(&format!(
+        "Local\\KuroCatPet_{}",
+        std::env::var("USERNAME").unwrap_or_else(|_| "default".to_string())
+    ));
+
+    unsafe {
+        let handle = CreateMutexW(std::ptr::null(), 1, name.as_ptr());
+        if handle.is_null() {
+            // Could not create the mutex — don't block startup on an API hiccup.
+            return true;
+        }
+        if GetLastError() == ERROR_ALREADY_EXISTS {
+            // Another instance owns it: close our handle and refuse to start a second copy.
+            let _ = CloseHandle(handle);
+            return false;
+        }
+        // Deliberately leak `handle` so the mutex stays owned for this process's lifetime.
+        std::mem::forget(handle);
+        true
+    }
+}
+
 #[cfg(windows)]
 fn win_wait_for_previous_pid_if_requested() {
     use windows_sys::Win32::Foundation::CloseHandle;
@@ -2702,6 +2753,18 @@ pub fn run() {
     #[cfg(windows)]
     {
         win_wait_for_previous_pid_if_requested();
+
+        // Single-instance guard (v5.3.8). Autostart launches the pet at logon; if the user
+        // already had one running, we must not spawn a second cat (two MCP servers on the
+        // same port would also fight). Exempt the self-update relaunch, which intentionally
+        // starts a new process while the old one is still shutting down.
+        let is_update_relaunch = std::env::args().any(|a| a == "--wait-pid")
+            || std::env::args().any(|a| a == "--cleanup-old-exe");
+        if !is_update_relaunch && !win_claim_single_instance() {
+            gesture_log("startup: another instance is already running — exiting");
+            return;
+        }
+
         win_configure_local_webview2_runtime();
     }
     #[cfg(target_os = "linux")]
@@ -2716,6 +2779,35 @@ pub fn run() {
         initial_settings.click_through_locked = false;
         save_settings(&initial_settings);
     }
+
+    // --- Autostart self-heal (v5.3.8) ---
+    // The persisted `autostart` flag and the real OS registration can drift apart: the
+    // registry entry may have been removed by a cleaner / uninstall-reinstall cycle, or the
+    // toggle was saved to disk while the registry write silently failed (the old
+    // `update_settings` path only wrote the registry when the flag CHANGED, so a user who
+    // ticked the box once and then lost the registry entry stayed broken forever).
+    //
+    // Reconcile on every startup: the settings file is the source of truth for the user's
+    // intent, the registry is the mechanism. If they disagree, make the registry match the
+    // intent. This also repairs a stale entry pointing at an old install path.
+    #[cfg(windows)]
+    {
+        let registered = config::windows_autostart_registered();
+        if initial_settings.autostart && !registered {
+            // Intent says "start with Windows" but no usable registry entry -> write one.
+            match set_windows_autostart(true) {
+                Ok(()) => gesture_log("autostart: self-healed — registry entry was missing, wrote it"),
+                Err(e) => gesture_log(&format!("autostart: self-heal FAILED: {e}")),
+            }
+        } else if !initial_settings.autostart && registered {
+            // Intent says "off" but a registry entry exists -> remove it.
+            match set_windows_autostart(false) {
+                Ok(()) => gesture_log("autostart: self-healed — removed stale registry entry"),
+                Err(e) => gesture_log(&format!("autostart: self-heal FAILED: {e}")),
+            }
+        }
+    }
+
     let settings_arc = Arc::new(Mutex::new(initial_settings.clone()));
     let menu_open = Arc::new(AtomicBool::new(false));
     let menu_creating = Arc::new(AtomicBool::new(false));
