@@ -24,7 +24,8 @@ pub fn setup_tray(app: &AppHandle, initial: &AppSettings) -> tauri::Result<()> {
     let display_menu = crate::windows_display::create_menu(app)?;
     #[cfg(target_os = "macos")]
     let display_menu = crate::macos_window::create_display_menu(app)?;
-    let toggle_show = MenuItem::with_id(app, "toggle_show", "显示 / 隐藏小黑猫", true, None::<&str>)?;
+    let toggle_show =
+        MenuItem::with_id(app, "toggle_show", "显示 / 隐藏小黑猫", true, None::<&str>)?;
     let pause_guard = CheckMenuItem::with_id(
         app,
         "pause_guard",
@@ -105,7 +106,11 @@ pub fn setup_tray(app: &AppHandle, initial: &AppSettings) -> tauri::Result<()> {
         None::<&str>,
     )?;
 
-    let obs_port = if initial.obs_port == 0 { 27421 } else { initial.obs_port };
+    let obs_port = if initial.obs_port == 0 {
+        27421
+    } else {
+        initial.obs_port
+    };
     let obs_toggle = CheckMenuItem::with_id(
         app,
         "obs_toggle",
@@ -137,12 +142,20 @@ pub fn setup_tray(app: &AppHandle, initial: &AppSettings) -> tauri::Result<()> {
     )?;
 
     let breed_black = MenuItem::with_id(app, "breed_black", "经典小黑猫", true, None::<&str>)?;
-    let breed_ragdoll = MenuItem::with_id(app, "breed_ragdoll", "暖奶茶布偶猫", true, None::<&str>)?;
-    let breed_orange = MenuItem::with_id(app, "breed_orange", "大橘猫（虎斑）", true, None::<&str>)?;
+    let breed_ragdoll =
+        MenuItem::with_id(app, "breed_ragdoll", "暖奶茶布偶猫", true, None::<&str>)?;
+    let breed_orange =
+        MenuItem::with_id(app, "breed_orange", "大橘猫（虎斑）", true, None::<&str>)?;
     let breed_calico = MenuItem::with_id(app, "breed_calico", "三花猫", true, None::<&str>)?;
     let breed_tuxedo = MenuItem::with_id(app, "breed_tuxedo", "奶牛猫", true, None::<&str>)?;
     let breed_siamese = MenuItem::with_id(app, "breed_siamese", "暹罗猫", true, None::<&str>)?;
-    let breed_dafeiyu = MenuItem::with_id(app, "breed_dafeiyu", "🐳 大肥鱼（鲸鱼娘）", true, None::<&str>)?;
+    let breed_dafeiyu = MenuItem::with_id(
+        app,
+        "breed_dafeiyu",
+        "🐳 大肥鱼（鲸鱼娘）",
+        true,
+        None::<&str>,
+    )?;
     let breed_menu = Submenu::with_items(
         app,
         "角色外观",
@@ -168,14 +181,34 @@ pub fn setup_tray(app: &AppHandle, initial: &AppSettings) -> tauri::Result<()> {
         app,
         "缩放大小",
         true,
-        &[&scale_25, &scale_50, &scale_75, &scale_100, &scale_125, &scale_150],
+        &[
+            &scale_25, &scale_50, &scale_75, &scale_100, &scale_125, &scale_150,
+        ],
     )?;
 
     let kb_65 = MenuItem::with_id(app, "kb_65", "65% 紧凑键盘", true, None::<&str>)?;
-    let kb_108 = MenuItem::with_id(app, "kb_108", "108 键全尺寸（含小键盘）", true, None::<&str>)?;
+    let kb_108 = MenuItem::with_id(
+        app,
+        "kb_108",
+        "108 键全尺寸（含小键盘）",
+        true,
+        None::<&str>,
+    )?;
     let kb_sep = PredefinedMenuItem::separator(app)?;
-    let kb_cat = MenuItem::with_id(app, "kb_cat", "面向猫咪（180° 真实视角）", true, None::<&str>)?;
-    let kb_viewer = MenuItem::with_id(app, "kb_viewer", "面向观众（正向字母易读）", true, None::<&str>)?;
+    let kb_cat = MenuItem::with_id(
+        app,
+        "kb_cat",
+        "面向猫咪（180° 真实视角）",
+        true,
+        None::<&str>,
+    )?;
+    let kb_viewer = MenuItem::with_id(
+        app,
+        "kb_viewer",
+        "面向观众（正向字母易读）",
+        true,
+        None::<&str>,
+    )?;
     let kb_menu = Submenu::with_items(
         app,
         "键盘配列与方向",
@@ -183,12 +216,30 @@ pub fn setup_tray(app: &AppHandle, initial: &AppSettings) -> tauri::Result<()> {
         &[&kb_65, &kb_108, &kb_sep, &kb_cat, &kb_viewer],
     )?;
 
-    let tail_smart = MenuItem::with_id(app, "tail_smart", "智能第三只手（忙时出尾）", true, None::<&str>)?;
+    let tail_smart = MenuItem::with_id(
+        app,
+        "tail_smart",
+        "智能第三只手（忙时出尾）",
+        true,
+        None::<&str>,
+    )?;
     let tail_custom = MenuItem::with_id(app, "tail_custom", "自定义尾巴按键", true, None::<&str>)?;
-    let tail_edge = MenuItem::with_id(app, "tail_edge", "近尾边缘区（不拆 WASD）", true, None::<&str>)?;
+    let tail_edge = MenuItem::with_id(
+        app,
+        "tail_edge",
+        "近尾边缘区（不拆 WASD）",
+        true,
+        None::<&str>,
+    )?;
     let tail_off = MenuItem::with_id(app, "tail_off", "仅摆动不拍键", true, None::<&str>)?;
     let tail_sep = PredefinedMenuItem::separator(app)?;
-    let tail_pick = MenuItem::with_id(app, "tail_pick_keys", "🐾 在键盘上点选尾巴按键…", true, None::<&str>)?;
+    let tail_pick = MenuItem::with_id(
+        app,
+        "tail_pick_keys",
+        "🐾 在键盘上点选尾巴按键…",
+        true,
+        None::<&str>,
+    )?;
     let tail_menu = Submenu::with_items(
         app,
         "尾巴拍键模式",
@@ -205,8 +256,13 @@ pub fn setup_tray(app: &AppHandle, initial: &AppSettings) -> tauri::Result<()> {
 
     let reset_pos = MenuItem::with_id(app, "reset_pos", "重置位置到右下角", true, None::<&str>)?;
     #[cfg(windows)]
-    let desktop_shortcut =
-        MenuItem::with_id(app, "desktop_shortcut", "创建桌面快捷方式 (KuroCat)", true, None::<&str>)?;
+    let desktop_shortcut = MenuItem::with_id(
+        app,
+        "desktop_shortcut",
+        "创建桌面快捷方式 (KuroCat)",
+        true,
+        None::<&str>,
+    )?;
     #[cfg(target_os = "macos")]
     let mac_input_menu = {
         let mac_reconnect = MenuItem::with_id(
@@ -432,9 +488,7 @@ pub fn setup_tray(app: &AppHandle, initial: &AppSettings) -> tauri::Result<()> {
                     }
                 }
                 "pause_guard" => {
-                    let next = !state
-                        .paused_guard
-                        .load(std::sync::atomic::Ordering::SeqCst);
+                    let next = !state.paused_guard.load(std::sync::atomic::Ordering::SeqCst);
                     state
                         .paused_guard
                         .store(next, std::sync::atomic::Ordering::SeqCst);
@@ -527,7 +581,10 @@ pub fn setup_tray(app: &AppHandle, initial: &AppSettings) -> tauri::Result<()> {
                     let _ = obs_toggle.set_checked(enabled);
                     if !enabled {
                         let _ = obs_hide_pet.set_checked(false);
-                        if !state.paused_guard.load(std::sync::atomic::Ordering::Relaxed) {
+                        if !state
+                            .paused_guard
+                            .load(std::sync::atomic::Ordering::Relaxed)
+                        {
                             set_pet_visible(app, true);
                         }
                     }
@@ -550,7 +607,10 @@ pub fn setup_tray(app: &AppHandle, initial: &AppSettings) -> tauri::Result<()> {
                     crate::obs::sync_obs_server(app, updated.obs_enabled, port);
                     let _ = obs_toggle.set_checked(updated.obs_enabled);
                     let _ = obs_hide_pet.set_checked(hide_now);
-                    if !state.paused_guard.load(std::sync::atomic::Ordering::Relaxed) {
+                    if !state
+                        .paused_guard
+                        .load(std::sync::atomic::Ordering::Relaxed)
+                    {
                         set_pet_visible(app, !hide_now);
                     }
                     let _ = app.emit("kuro-settings", updated);
@@ -646,7 +706,10 @@ pub fn setup_tray(app: &AppHandle, initial: &AppSettings) -> tauri::Result<()> {
                             let (stage, msg) = if info.has_update {
                                 ("available", format!("发现新版本 v{}", info.latest_version))
                             } else {
-                                ("up_to_date", format!("已是最新版本 v{}", info.current_version))
+                                (
+                                    "up_to_date",
+                                    format!("已是最新版本 v{}", info.current_version),
+                                )
                             };
                             let _ = app_clone.emit(
                                 "kuro-update-status",

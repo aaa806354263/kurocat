@@ -74,9 +74,7 @@ mod win_impl {
         CoCreateInstance, CoInitializeEx, CoUninitialize, CLSCTX_INPROC_SERVER,
         COINIT_MULTITHREADED,
     };
-    use windows::Win32::UI::Accessibility::{
-        CUIAutomation, IUIAutomation, UIA_EditControlTypeId,
-    };
+    use windows::Win32::UI::Accessibility::{CUIAutomation, IUIAutomation, UIA_EditControlTypeId};
     use windows_sys::Win32::UI::WindowsAndMessaging::{
         GetClassNameW, GetForegroundWindow, GetGUIThreadInfo, GetWindowLongPtrW,
         GetWindowThreadProcessId, GUITHREADINFO, GWL_STYLE,
@@ -314,7 +312,10 @@ mod tests {
     #[test]
     fn windows_password_detector_initializes_and_probes_safely() {
         let det = super::win_impl::UiaDetector::new();
-        assert!(det.is_some(), "CUIAutomation COM object should initialize cleanly on Windows");
+        assert!(
+            det.is_some(),
+            "CUIAutomation COM object should initialize cleanly on Windows"
+        );
         let _ = super::win_impl::is_focused_password_field(det.as_ref());
     }
 
@@ -328,10 +329,12 @@ mod tests {
         assert!(!super::win_impl::is_classic_edit_class("SysListView32"));
         assert!(!super::win_impl::is_classic_edit_class("SysTabControl32"));
         assert!(!super::win_impl::is_classic_edit_class("DirectUIHWND"));
-        assert!(!super::win_impl::is_classic_edit_class("Chrome_RenderWidgetHostHWND"));
+        assert!(!super::win_impl::is_classic_edit_class(
+            "Chrome_RenderWidgetHostHWND"
+        ));
         assert!(super::win_impl::is_plausible_password_rect(100, 132)); // 32px real password box
         assert!(super::win_impl::is_plausible_password_rect(100, 180)); // 80px HiDPI password box
-        assert!(!super::win_impl::is_plausible_password_rect(0, 0));    // broken empty UIA proxy
+        assert!(!super::win_impl::is_plausible_password_rect(0, 0)); // broken empty UIA proxy
         assert!(!super::win_impl::is_plausible_password_rect(100, 720)); // 620px WPS Word document
     }
 }

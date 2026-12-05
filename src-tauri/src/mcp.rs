@@ -235,10 +235,7 @@ fn execute_tool(name: &str, args: &Value, on_change: &dyn Fn()) -> Value {
             let id = sanitize_cat_id(id_raw);
             if !cat_exists(&id) {
                 let ids: Vec<String> = all_cats().into_iter().map(|c| c.id).collect();
-                return err_text(&format!(
-                    "Cat '{}' not found. Available IDs: {:?}",
-                    id, ids
-                ));
+                return err_text(&format!("Cat '{}' not found. Available IDs: {:?}", id, ids));
             }
             let mut s = load_settings();
             s.cat_breed = id.clone();
@@ -375,7 +372,10 @@ pub fn handle_jsonrpc(req: &Value, on_change: &dyn Fn()) -> Option<Value> {
         "tools/list" => Ok(json!({ "tools": tool_definitions() })),
         "tools/call" => {
             let tool_name = params.get("name").and_then(|v| v.as_str()).unwrap_or("");
-            let args = params.get("arguments").cloned().unwrap_or_else(|| json!({}));
+            let args = params
+                .get("arguments")
+                .cloned()
+                .unwrap_or_else(|| json!({}));
             Ok(execute_tool(tool_name, &args, on_change))
         }
         _ => Err((-32601, format!("Method not found: {}", method))),
@@ -525,7 +525,12 @@ fn handle_http_conn(mut stream: TcpStream, enabled: &AtomicBool, on_change: &dyn
             "mcpEndpoint": "/mcp"
         })
         .to_string();
-        write_http_response(&mut stream, "200 OK", "application/json; charset=utf-8", &body);
+        write_http_response(
+            &mut stream,
+            "200 OK",
+            "application/json; charset=utf-8",
+            &body,
+        );
         return;
     }
 
@@ -552,7 +557,12 @@ fn handle_http_conn(mut stream: TcpStream, enabled: &AtomicBool, on_change: &dyn
                     "error": { "code": -32700, "message": format!("Parse error: {}", e) }
                 })
                 .to_string();
-                write_http_response(&mut stream, "400 Bad Request", "application/json; charset=utf-8", &err);
+                write_http_response(
+                    &mut stream,
+                    "400 Bad Request",
+                    "application/json; charset=utf-8",
+                    &err,
+                );
                 return;
             }
         };
@@ -568,11 +578,21 @@ fn handle_http_conn(mut stream: TcpStream, enabled: &AtomicBool, on_change: &dyn
                 write_http_response(&mut stream, "202 Accepted", "application/json", "");
             } else {
                 let body = serde_json::to_string(&responses).unwrap_or_else(|_| "[]".to_string());
-                write_http_response(&mut stream, "200 OK", "application/json; charset=utf-8", &body);
+                write_http_response(
+                    &mut stream,
+                    "200 OK",
+                    "application/json; charset=utf-8",
+                    &body,
+                );
             }
         } else if let Some(resp) = handle_jsonrpc(&parsed, on_change) {
             let body = resp.to_string();
-            write_http_response(&mut stream, "200 OK", "application/json; charset=utf-8", &body);
+            write_http_response(
+                &mut stream,
+                "200 OK",
+                "application/json; charset=utf-8",
+                &body,
+            );
         } else {
             write_http_response(&mut stream, "202 Accepted", "application/json", "");
         }

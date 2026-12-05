@@ -1,7 +1,7 @@
 use serde::Serialize;
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 #[cfg(windows)]
 use std::sync::atomic::{AtomicI32, AtomicU32};
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::mpsc;
 use std::sync::OnceLock;
 use std::time::{Duration, Instant};
@@ -10,30 +10,12 @@ use tauri::{AppHandle, Emitter};
 #[derive(Debug, Clone, Serialize)]
 #[serde(tag = "kind", rename_all = "camelCase")]
 pub enum InputEvent {
-    KeyDown {
-        vk: u32,
-        scan: u32,
-        repeat: bool,
-    },
-    KeyUp {
-        vk: u32,
-        scan: u32,
-    },
-    MouseDown {
-        button: String,
-    },
-    MouseUp {
-        button: String,
-    },
-    MouseWheel {
-        delta: i16,
-    },
-    MouseMove {
-        x: i32,
-        y: i32,
-        nx: f64,
-        ny: f64,
-    },
+    KeyDown { vk: u32, scan: u32, repeat: bool },
+    KeyUp { vk: u32, scan: u32 },
+    MouseDown { button: String },
+    MouseUp { button: String },
+    MouseWheel { delta: i16 },
+    MouseMove { x: i32, y: i32, nx: f64, ny: f64 },
     PrivacyTyping,
 }
 
@@ -208,18 +190,18 @@ pub fn hid_usage_to_vk(usage: u32) -> Option<u32> {
         0x2B => 0x09, // Tab
         0x2C => 0x20, // Space
         // Punctuation
-        0x2D => 0xBD, // -
-        0x2E => 0xBB, // =
-        0x2F => 0xDB, // [
-        0x30 => 0xDD, // ]
+        0x2D => 0xBD,        // -
+        0x2E => 0xBB,        // =
+        0x2F => 0xDB,        // [
+        0x30 => 0xDD,        // ]
         0x31 | 0x32 => 0xDC, // \ and Non-US #
-        0x33 => 0xBA, // ;
-        0x34 => 0xDE, // '
-        0x35 => 0xC0, // `
-        0x36 => 0xBC, // ,
-        0x37 => 0xBE, // .
-        0x38 => 0xBF, // /
-        0x39 => 0x14, // CapsLock
+        0x33 => 0xBA,        // ;
+        0x34 => 0xDE,        // '
+        0x35 => 0xC0,        // `
+        0x36 => 0xBC,        // ,
+        0x37 => 0xBE,        // .
+        0x38 => 0xBF,        // /
+        0x39 => 0x14,        // CapsLock
         // Function keys F1..F12 (0x3A..=0x45)
         0x3A..=0x45 => 0x70 + (usage - 0x3A),
         // Navigation
@@ -234,15 +216,15 @@ pub fn hid_usage_to_vk(usage: u32) -> Option<u32> {
         0x51 => 0x28, // Down
         0x52 => 0x26, // Up
         // Numpad
-        0x53 => 0x90,  // NumLock / Clear
-        0x54 => 0x6F,  // Numpad /
-        0x55 => 0x6A,  // Numpad *
-        0x56 => 0x6D,  // Numpad -
-        0x57 => 0x6B,  // Numpad +
-        0x58 => 0x10D, // Numpad Enter
+        0x53 => 0x90,                         // NumLock / Clear
+        0x54 => 0x6F,                         // Numpad /
+        0x55 => 0x6A,                         // Numpad *
+        0x56 => 0x6D,                         // Numpad -
+        0x57 => 0x6B,                         // Numpad +
+        0x58 => 0x10D,                        // Numpad Enter
         0x59..=0x61 => 0x61 + (usage - 0x59), // Numpad 1..9
-        0x62 => 0x60,  // Numpad 0
-        0x63 => 0x6E,  // Numpad .
+        0x62 => 0x60,                         // Numpad 0
+        0x63 => 0x6E,                         // Numpad .
         // Modifiers
         0xE0 => 0xA2, // Left Control
         0xE1 => 0xA0, // Left Shift
@@ -262,93 +244,93 @@ pub fn hid_usage_to_vk(usage: u32) -> Option<u32> {
 #[allow(dead_code)]
 pub fn linux_evdev_to_vk(code: u16) -> Option<u32> {
     let vk = match code {
-        1 => 0x1B,   // KEY_ESC
-        2..=10 => 0x31 + (code as u32 - 2), // KEY_1..KEY_9
-        11 => 0x30,  // KEY_0
-        12 => 0xBD,  // KEY_MINUS
-        13 => 0xBB,  // KEY_EQUAL
-        14 => 0x08,  // KEY_BACKSPACE
-        15 => 0x09,  // KEY_TAB
-        16 => 0x51,  // Q
-        17 => 0x57,  // W
-        18 => 0x45,  // E
-        19 => 0x52,  // R
-        20 => 0x54,  // T
-        21 => 0x59,  // Y
-        22 => 0x55,  // U
-        23 => 0x49,  // I
-        24 => 0x4F,  // O
-        25 => 0x50,  // P
-        26 => 0xDB,  // KEY_LEFTBRACE [
-        27 => 0xDD,  // KEY_RIGHTBRACE ]
-        28 => 0x0D,  // KEY_ENTER
-        29 => 0xA2,  // KEY_LEFTCTRL
-        30 => 0x41,  // A
-        31 => 0x53,  // S
-        32 => 0x44,  // D
-        33 => 0x46,  // F
-        34 => 0x47,  // G
-        35 => 0x48,  // H
-        36 => 0x4A,  // J
-        37 => 0x4B,  // K
-        38 => 0x4C,  // L
-        39 => 0xBA,  // KEY_SEMICOLON ;
-        40 => 0xDE,  // KEY_APOSTROPHE '
-        41 => 0xC0,  // KEY_GRAVE `
-        42 => 0xA0,  // KEY_LEFTSHIFT
-        43 => 0xDC,  // KEY_BACKSLASH \
-        44 => 0x5A,  // Z
-        45 => 0x58,  // X
-        46 => 0x43,  // C
-        47 => 0x56,  // V
-        48 => 0x42,  // B
-        49 => 0x4E,  // N
-        50 => 0x4D,  // M
-        51 => 0xBC,  // KEY_COMMA ,
-        52 => 0xBE,  // KEY_DOT .
-        53 => 0xBF,  // KEY_SLASH /
-        54 => 0xA1,  // KEY_RIGHTSHIFT
-        55 => 0x6A,  // KEY_KPASTERISK
-        56 => 0xA4,  // KEY_LEFTALT
-        57 => 0x20,  // KEY_SPACE
-        58 => 0x14,  // KEY_CAPSLOCK
+        1 => 0x1B,                            // KEY_ESC
+        2..=10 => 0x31 + (code as u32 - 2),   // KEY_1..KEY_9
+        11 => 0x30,                           // KEY_0
+        12 => 0xBD,                           // KEY_MINUS
+        13 => 0xBB,                           // KEY_EQUAL
+        14 => 0x08,                           // KEY_BACKSPACE
+        15 => 0x09,                           // KEY_TAB
+        16 => 0x51,                           // Q
+        17 => 0x57,                           // W
+        18 => 0x45,                           // E
+        19 => 0x52,                           // R
+        20 => 0x54,                           // T
+        21 => 0x59,                           // Y
+        22 => 0x55,                           // U
+        23 => 0x49,                           // I
+        24 => 0x4F,                           // O
+        25 => 0x50,                           // P
+        26 => 0xDB,                           // KEY_LEFTBRACE [
+        27 => 0xDD,                           // KEY_RIGHTBRACE ]
+        28 => 0x0D,                           // KEY_ENTER
+        29 => 0xA2,                           // KEY_LEFTCTRL
+        30 => 0x41,                           // A
+        31 => 0x53,                           // S
+        32 => 0x44,                           // D
+        33 => 0x46,                           // F
+        34 => 0x47,                           // G
+        35 => 0x48,                           // H
+        36 => 0x4A,                           // J
+        37 => 0x4B,                           // K
+        38 => 0x4C,                           // L
+        39 => 0xBA,                           // KEY_SEMICOLON ;
+        40 => 0xDE,                           // KEY_APOSTROPHE '
+        41 => 0xC0,                           // KEY_GRAVE `
+        42 => 0xA0,                           // KEY_LEFTSHIFT
+        43 => 0xDC,                           // KEY_BACKSLASH \
+        44 => 0x5A,                           // Z
+        45 => 0x58,                           // X
+        46 => 0x43,                           // C
+        47 => 0x56,                           // V
+        48 => 0x42,                           // B
+        49 => 0x4E,                           // N
+        50 => 0x4D,                           // M
+        51 => 0xBC,                           // KEY_COMMA ,
+        52 => 0xBE,                           // KEY_DOT .
+        53 => 0xBF,                           // KEY_SLASH /
+        54 => 0xA1,                           // KEY_RIGHTSHIFT
+        55 => 0x6A,                           // KEY_KPASTERISK
+        56 => 0xA4,                           // KEY_LEFTALT
+        57 => 0x20,                           // KEY_SPACE
+        58 => 0x14,                           // KEY_CAPSLOCK
         59..=68 => 0x70 + (code as u32 - 59), // KEY_F1..KEY_F10
-        69 => 0x90,  // KEY_NUMLOCK
-        70 => 0x91,  // KEY_SCROLLLOCK
-        71 => 0x67,  // KEY_KP7
-        72 => 0x68,  // KEY_KP8
-        73 => 0x69,  // KEY_KP9
-        74 => 0x6D,  // KEY_KPMINUS
-        75 => 0x64,  // KEY_KP4
-        76 => 0x65,  // KEY_KP5
-        77 => 0x66,  // KEY_KP6
-        78 => 0x6B,  // KEY_KPPLUS
-        79 => 0x61,  // KEY_KP1
-        80 => 0x62,  // KEY_KP2
-        81 => 0x63,  // KEY_KP3
-        82 => 0x60,  // KEY_KP0
-        83 => 0x6E,  // KEY_KPDOT
-        87 => 0x7A,  // KEY_F11
-        88 => 0x7B,  // KEY_F12
-        96 => 0x10D, // KEY_KPENTER (distinguished Numpad Enter)
-        97 => 0xA3,  // KEY_RIGHTCTRL
-        98 => 0x6F,  // KEY_KPSLASH
-        99 => 0x2C,  // KEY_SYSRQ (PrintScreen)
-        100 => 0xA5, // KEY_RIGHTALT
-        102 => 0x24, // KEY_HOME
-        103 => 0x26, // KEY_UP
-        104 => 0x21, // KEY_PAGEUP
-        105 => 0x25, // KEY_LEFT
-        106 => 0x27, // KEY_RIGHT
-        107 => 0x23, // KEY_END
-        108 => 0x28, // KEY_DOWN
-        109 => 0x22, // KEY_PAGEDOWN
-        110 => 0x2D, // KEY_INSERT
-        111 => 0x2E, // KEY_DELETE
-        119 => 0x13, // KEY_PAUSE
-        125 => 0x5B, // KEY_LEFTMETA (Super/Win)
-        126 => 0x5C, // KEY_RIGHTMETA
-        127 => 0x5D, // KEY_COMPOSE (Menu)
+        69 => 0x90,                           // KEY_NUMLOCK
+        70 => 0x91,                           // KEY_SCROLLLOCK
+        71 => 0x67,                           // KEY_KP7
+        72 => 0x68,                           // KEY_KP8
+        73 => 0x69,                           // KEY_KP9
+        74 => 0x6D,                           // KEY_KPMINUS
+        75 => 0x64,                           // KEY_KP4
+        76 => 0x65,                           // KEY_KP5
+        77 => 0x66,                           // KEY_KP6
+        78 => 0x6B,                           // KEY_KPPLUS
+        79 => 0x61,                           // KEY_KP1
+        80 => 0x62,                           // KEY_KP2
+        81 => 0x63,                           // KEY_KP3
+        82 => 0x60,                           // KEY_KP0
+        83 => 0x6E,                           // KEY_KPDOT
+        87 => 0x7A,                           // KEY_F11
+        88 => 0x7B,                           // KEY_F12
+        96 => 0x10D,                          // KEY_KPENTER (distinguished Numpad Enter)
+        97 => 0xA3,                           // KEY_RIGHTCTRL
+        98 => 0x6F,                           // KEY_KPSLASH
+        99 => 0x2C,                           // KEY_SYSRQ (PrintScreen)
+        100 => 0xA5,                          // KEY_RIGHTALT
+        102 => 0x24,                          // KEY_HOME
+        103 => 0x26,                          // KEY_UP
+        104 => 0x21,                          // KEY_PAGEUP
+        105 => 0x25,                          // KEY_LEFT
+        106 => 0x27,                          // KEY_RIGHT
+        107 => 0x23,                          // KEY_END
+        108 => 0x28,                          // KEY_DOWN
+        109 => 0x22,                          // KEY_PAGEDOWN
+        110 => 0x2D,                          // KEY_INSERT
+        111 => 0x2E,                          // KEY_DELETE
+        119 => 0x13,                          // KEY_PAUSE
+        125 => 0x5B,                          // KEY_LEFTMETA (Super/Win)
+        126 => 0x5C,                          // KEY_RIGHTMETA
+        127 => 0x5D,                          // KEY_COMPOSE (Menu)
         _ => return None,
     };
     Some(vk)
@@ -456,8 +438,7 @@ pub fn start_global_hooks(app: AppHandle) {
                     } else {
                         continue;
                     };
-                    let physically_down =
-                        unsafe { (GetAsyncKeyState(os_vk) as u16 & 0x8000) != 0 };
+                    let physically_down = unsafe { (GetAsyncKeyState(os_vk) as u16 & 0x8000) != 0 };
                     if !physically_down {
                         dedup.logical_pressed[vk] = false;
                         if is_alt_vk(vk as u32) {
@@ -697,8 +678,8 @@ unsafe extern "system" fn keyboard_hook_proc(code: i32, wparam: usize, lparam: i
 #[cfg(windows)]
 unsafe extern "system" fn mouse_hook_proc(code: i32, wparam: usize, lparam: isize) -> isize {
     use windows_sys::Win32::UI::WindowsAndMessaging::{
-        CallNextHookEx, MSLLHOOKSTRUCT, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MBUTTONDOWN,
-        WM_MBUTTONUP, WM_MOUSEMOVE, WM_MOUSEWHEEL, WM_RBUTTONDOWN, WM_RBUTTONUP,
+        CallNextHookEx, MSLLHOOKSTRUCT, WM_LBUTTONDOWN, WM_LBUTTONUP, WM_MBUTTONDOWN, WM_MBUTTONUP,
+        WM_MOUSEMOVE, WM_MOUSEWHEEL, WM_RBUTTONDOWN, WM_RBUTTONUP,
     };
 
     if code >= 0 {
@@ -1598,7 +1579,8 @@ pub mod macos_hook {
         // kCGEventSourceStateCombinedSessionState = 0; works without Accessibility / Input Monitoring
         // permissions so macOS users can always hold Option to temporarily interact/unlock click-through.
         const K_CG_EVENT_SOURCE_STATE_COMBINED_SESSION_STATE: i32 = 0;
-        let flags = unsafe { CGEventSourceFlagsState(K_CG_EVENT_SOURCE_STATE_COMBINED_SESSION_STATE) };
+        let flags =
+            unsafe { CGEventSourceFlagsState(K_CG_EVENT_SOURCE_STATE_COMBINED_SESSION_STATE) };
         (flags & FLAG_OPTION) != 0
     }
 
@@ -1843,8 +1825,7 @@ pub mod linux_hook {
         *mut c_uint,
     ) -> c_int;
 
-    type XRecordQueryVersionFn =
-        unsafe extern "C" fn(*mut c_void, *mut c_int, *mut c_int) -> c_int;
+    type XRecordQueryVersionFn = unsafe extern "C" fn(*mut c_void, *mut c_int, *mut c_int) -> c_int;
     type XRecordAllocRangeFn = unsafe extern "C" fn() -> *mut XRecordRange;
     type XRecordCreateContextFn = unsafe extern "C" fn(
         *mut c_void,
@@ -1854,14 +1835,9 @@ pub mod linux_hook {
         *mut *mut XRecordRange,
         c_int,
     ) -> c_ulong;
-    type XRecordInterceptProc =
-        unsafe extern "C" fn(*mut c_void, *mut XRecordInterceptData);
-    type XRecordEnableContextFn = unsafe extern "C" fn(
-        *mut c_void,
-        c_ulong,
-        XRecordInterceptProc,
-        *mut c_void,
-    ) -> c_int;
+    type XRecordInterceptProc = unsafe extern "C" fn(*mut c_void, *mut XRecordInterceptData);
+    type XRecordEnableContextFn =
+        unsafe extern "C" fn(*mut c_void, c_ulong, XRecordInterceptProc, *mut c_void) -> c_int;
     type XRecordFreeContextFn = unsafe extern "C" fn(*mut c_void, c_ulong) -> c_int;
     type XRecordFreeDataFn = unsafe extern "C" fn(*mut XRecordInterceptData);
 
@@ -1909,7 +1885,10 @@ pub mod linux_hook {
     fn x11_api() -> Option<&'static X11Api> {
         X11_API
             .get_or_init(|| unsafe {
-                let lib = dlopen(b"libX11.so.6\0".as_ptr() as *const c_char, RTLD_LAZY | RTLD_LOCAL);
+                let lib = dlopen(
+                    b"libX11.so.6\0".as_ptr() as *const c_char,
+                    RTLD_LAZY | RTLD_LOCAL,
+                );
                 if lib.is_null() {
                     return None;
                 }
@@ -1931,7 +1910,10 @@ pub mod linux_hook {
     fn xrecord_api() -> Option<&'static XRecordApi> {
         XRECORD_API
             .get_or_init(|| unsafe {
-                let lib = dlopen(b"libXtst.so.6\0".as_ptr() as *const c_char, RTLD_LAZY | RTLD_LOCAL);
+                let lib = dlopen(
+                    b"libXtst.so.6\0".as_ptr() as *const c_char,
+                    RTLD_LAZY | RTLD_LOCAL,
+                );
                 if lib.is_null() {
                     return None;
                 }

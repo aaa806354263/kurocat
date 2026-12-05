@@ -302,7 +302,11 @@ fn handle_connection(mut stream: TcpStream, app: &AppHandle, running: &Arc<Atomi
             "200 OK",
             "application/json; charset=utf-8",
             "no-store",
-            if method == "HEAD" { b"" } else { body.as_bytes() },
+            if method == "HEAD" {
+                b""
+            } else {
+                body.as_bytes()
+            },
         );
         return;
     }
@@ -407,7 +411,10 @@ mod tests {
     fn sanitizes_obs_routes_and_blocks_traversal() {
         assert_eq!(sanitize_asset_path("/"), Some("obs.html".to_string()));
         assert_eq!(sanitize_asset_path("/obs"), Some("obs.html".to_string()));
-        assert_eq!(sanitize_asset_path("/obs?scale=1.2"), Some("obs.html".to_string()));
+        assert_eq!(
+            sanitize_asset_path("/obs?scale=1.2"),
+            Some("obs.html".to_string())
+        );
         assert_eq!(
             sanitize_asset_path("/assets/obs-abc.js?v=1"),
             Some("assets/obs-abc.js".to_string())
@@ -419,6 +426,9 @@ mod tests {
     #[test]
     fn formats_valid_sse_frames() {
         let frame = format_sse_frame("input", "{\"kind\":\"keyDown\",\n\"vk\":65}");
-        assert_eq!(frame, "event: input\ndata: {\"kind\":\"keyDown\", \"vk\":65}\n\n");
+        assert_eq!(
+            frame,
+            "event: input\ndata: {\"kind\":\"keyDown\", \"vk\":65}\n\n"
+        );
     }
 }

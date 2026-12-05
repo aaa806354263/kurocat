@@ -69,9 +69,18 @@ pub fn parse_semver(raw: &str) -> (u64, u64, u64) {
     let clean = raw.trim().trim_start_matches(['v', 'V']);
     let main = clean.split('-').next().unwrap_or(clean);
     let mut parts = main.split('.');
-    let major = parts.next().and_then(|s| s.parse::<u64>().ok()).unwrap_or(0);
-    let minor = parts.next().and_then(|s| s.parse::<u64>().ok()).unwrap_or(0);
-    let patch = parts.next().and_then(|s| s.parse::<u64>().ok()).unwrap_or(0);
+    let major = parts
+        .next()
+        .and_then(|s| s.parse::<u64>().ok())
+        .unwrap_or(0);
+    let minor = parts
+        .next()
+        .and_then(|s| s.parse::<u64>().ok())
+        .unwrap_or(0);
+    let patch = parts
+        .next()
+        .and_then(|s| s.parse::<u64>().ok())
+        .unwrap_or(0);
     (major, minor, patch)
 }
 
@@ -81,7 +90,11 @@ pub fn is_newer_version(latest: &str, current: &str) -> bool {
 
 fn extract_sha256(digest: &Option<String>) -> Option<String> {
     let raw = digest.as_deref()?.trim();
-    let hex = raw.strip_prefix("sha256:").unwrap_or(raw).trim().to_ascii_lowercase();
+    let hex = raw
+        .strip_prefix("sha256:")
+        .unwrap_or(raw)
+        .trim()
+        .to_ascii_lowercase();
     if hex.len() == 64 && hex.chars().all(|c| c.is_ascii_hexdigit()) {
         Some(hex)
     } else {
@@ -164,11 +177,17 @@ fn select_asset<'a>(assets: &'a [GhAsset], install_kind: &str) -> Option<&'a GhA
         }),
         "macos-app" => assets
             .iter()
-            .find(|a| a.name.to_ascii_lowercase().ends_with("-macos-universal.app.tar.gz"))
+            .find(|a| {
+                a.name
+                    .to_ascii_lowercase()
+                    .ends_with("-macos-universal.app.tar.gz")
+            })
             .or_else(|| {
-                assets
-                    .iter()
-                    .find(|a| a.name.to_ascii_lowercase().ends_with("-macos-universal.dmg"))
+                assets.iter().find(|a| {
+                    a.name
+                        .to_ascii_lowercase()
+                        .ends_with("-macos-universal.dmg")
+                })
             }),
         "linux-deb-arm64" => assets
             .iter()
@@ -243,12 +262,7 @@ fn parse_http_url(url: &str) -> Result<(bool, String, u16, String), String> {
         (authority, default_port)
     };
 
-    Ok((
-        is_https,
-        host.to_string(),
-        port,
-        path_and_query.to_string(),
-    ))
+    Ok((is_https, host.to_string(), port, path_and_query.to_string()))
 }
 
 /// Compact pure-Rust FIPS 180-4 SHA-256 hasher (zero external crate overhead, zero PowerShell).
@@ -263,21 +277,23 @@ struct Sha256 {
 #[cfg(any(windows, test))]
 impl Sha256 {
     const K: [u32; 64] = [
-        0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5,
-        0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174,
-        0xe49b69c1, 0xefbe4786, 0x0fc19dc6, 0x240ca1cc, 0x2de92c6f, 0x4a7484aa, 0x5cb0a9dc, 0x76f988da,
-        0x983e5152, 0xa831c66d, 0xb00327c8, 0xbf597fc7, 0xc6e00bf3, 0xd5a79147, 0x06ca6351, 0x14292967,
-        0x27b70a85, 0x2e1b2138, 0x4d2c6dfc, 0x53380d13, 0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85,
-        0xa2bfe8a1, 0xa81a664b, 0xc24b8b70, 0xc76c51a3, 0xd192e819, 0xd6990624, 0xf40e3585, 0x106aa070,
-        0x19a4c116, 0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f, 0x682e6ff3,
-        0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2,
+        0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4,
+        0xab1c5ed5, 0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe,
+        0x9bdc06a7, 0xc19bf174, 0xe49b69c1, 0xefbe4786, 0x0fc19dc6, 0x240ca1cc, 0x2de92c6f,
+        0x4a7484aa, 0x5cb0a9dc, 0x76f988da, 0x983e5152, 0xa831c66d, 0xb00327c8, 0xbf597fc7,
+        0xc6e00bf3, 0xd5a79147, 0x06ca6351, 0x14292967, 0x27b70a85, 0x2e1b2138, 0x4d2c6dfc,
+        0x53380d13, 0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85, 0xa2bfe8a1, 0xa81a664b,
+        0xc24b8b70, 0xc76c51a3, 0xd192e819, 0xd6990624, 0xf40e3585, 0x106aa070, 0x19a4c116,
+        0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f, 0x682e6ff3,
+        0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7,
+        0xc67178f2,
     ];
 
     fn new() -> Self {
         Self {
             state: [
-                0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a,
-                0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19,
+                0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a, 0x510e527f, 0x9b05688c, 0x1f83d9ab,
+                0x5be0cd19,
             ],
             buf: [0u8; 64],
             buf_len: 0,
@@ -396,9 +412,10 @@ mod winhttp_client {
         WinHttpCloseHandle, WinHttpConnect, WinHttpOpen, WinHttpOpenRequest,
         WinHttpQueryDataAvailable, WinHttpQueryHeaders, WinHttpReadData, WinHttpReceiveResponse,
         WinHttpSendRequest, WinHttpSetOption, WinHttpSetTimeouts,
-        WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY, WINHTTP_ACCESS_TYPE_DEFAULT_PROXY, WINHTTP_FLAG_SECURE,
-        WINHTTP_FLAG_SECURE_PROTOCOL_TLS1_2, WINHTTP_FLAG_SECURE_PROTOCOL_TLS1_3,
-        WINHTTP_OPTION_SECURE_PROTOCOLS, WINHTTP_QUERY_FLAG_NUMBER, WINHTTP_QUERY_STATUS_CODE,
+        WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY, WINHTTP_ACCESS_TYPE_DEFAULT_PROXY,
+        WINHTTP_FLAG_SECURE, WINHTTP_FLAG_SECURE_PROTOCOL_TLS1_2,
+        WINHTTP_FLAG_SECURE_PROTOCOL_TLS1_3, WINHTTP_OPTION_SECURE_PROTOCOLS,
+        WINHTTP_QUERY_FLAG_NUMBER, WINHTTP_QUERY_STATUS_CODE,
     };
 
     struct Handle(*mut c_void);
@@ -513,18 +530,22 @@ mod winhttp_client {
             None => (null(), 0),
         };
 
-        let sent = unsafe {
-            WinHttpSendRequest(request.0, hdr_ptr, hdr_len, null(), 0, 0, 0)
-        };
+        let sent = unsafe { WinHttpSendRequest(request.0, hdr_ptr, hdr_len, null(), 0, 0, 0) };
         if sent == 0 {
             let err = unsafe { GetLastError() };
-            return Err(format!("连接 GitHub 检查更新失败，请检查网络或代理 (错误码 {})", err));
+            return Err(format!(
+                "连接 GitHub 检查更新失败，请检查网络或代理 (错误码 {})",
+                err
+            ));
         }
 
         let received = unsafe { WinHttpReceiveResponse(request.0, null_mut()) };
         if received == 0 {
             let err = unsafe { GetLastError() };
-            return Err(format!("等待 GitHub 响应失败，请检查网络或代理 (错误码 {})", err));
+            return Err(format!(
+                "等待 GitHub 响应失败，请检查网络或代理 (错误码 {})",
+                err
+            ));
         }
 
         let mut status_code: u32 = 0;
@@ -607,7 +628,11 @@ fn fetch_json_from_url(url: &str, accept: Option<&str>, timeout_ms: i32) -> Resu
 #[cfg(windows)]
 fn fetch_latest_release_json() -> Result<String, String> {
     // Primary: fast domestic CDN mirror (no proxy needed, zero GitHub API rate limit)
-    if let Ok(text) = fetch_json_from_url(QIANYI_API_LATEST, Some("Accept: application/json\r\n"), 8_000) {
+    if let Ok(text) = fetch_json_from_url(
+        QIANYI_API_LATEST,
+        Some("Accept: application/json\r\n"),
+        8_000,
+    ) {
         if serde_json::from_str::<GhRelease>(&text).is_ok() {
             return Ok(text);
         }
@@ -621,7 +646,12 @@ fn fetch_latest_release_json() -> Result<String, String> {
 }
 
 #[cfg(not(windows))]
-fn fetch_json_from_url(url: &str, accept: &str, connect_secs: &str, max_secs: &str) -> Result<String, String> {
+fn fetch_json_from_url(
+    url: &str,
+    accept: &str,
+    connect_secs: &str,
+    max_secs: &str,
+) -> Result<String, String> {
     use std::process::Command;
 
     let curl_bin = if cfg!(target_os = "macos") {
@@ -670,13 +700,18 @@ fn fetch_latest_release_json() -> Result<String, String> {
         }
     }
     // Fallback: official GitHub Releases API
-    fetch_json_from_url(REPO_API_LATEST, "Accept: application/vnd.github+json", "10", "20")
+    fetch_json_from_url(
+        REPO_API_LATEST,
+        "Accept: application/vnd.github+json",
+        "10",
+        "20",
+    )
 }
 
 pub fn check_latest_update() -> Result<UpdateInfo, String> {
     let raw_json = fetch_latest_release_json()?;
-    let rel: GhRelease = serde_json::from_str(&raw_json)
-        .map_err(|e| format!("解析最新版本信息失败: {}", e))?;
+    let rel: GhRelease =
+        serde_json::from_str(&raw_json).map_err(|e| format!("解析最新版本信息失败: {}", e))?;
 
     let latest_clean = rel
         .tag_name
@@ -705,7 +740,12 @@ pub fn check_latest_update() -> Result<UpdateInfo, String> {
     Ok(info)
 }
 
-fn emit_progress(app: &AppHandle, stage: &str, message: impl Into<String>, info: Option<UpdateInfo>) {
+fn emit_progress(
+    app: &AppHandle,
+    stage: &str,
+    message: impl Into<String>,
+    info: Option<UpdateInfo>,
+) {
     let _ = app.emit(
         "kuro-update-status",
         UpdateProgressEvent {
@@ -747,13 +787,17 @@ pub fn open_url_in_browser(url: &str) {
 }
 
 #[cfg(windows)]
-fn download_and_verify_windows(url: &str, dest: &PathBuf, expected_sha256: Option<&str>) -> Result<(), String> {
+fn download_and_verify_windows(
+    url: &str,
+    dest: &PathBuf,
+    expected_sha256: Option<&str>,
+) -> Result<(), String> {
     use std::io::Write;
 
     let part_path = dest.with_extension("part");
     let _ = std::fs::remove_file(&part_path);
-    let mut file = std::fs::File::create(&part_path)
-        .map_err(|e| format!("无法创建下载临时文件: {}", e))?;
+    let mut file =
+        std::fs::File::create(&part_path).map_err(|e| format!("无法创建下载临时文件: {}", e))?;
 
     let ua = format!("KuroCat/{}", CURRENT_VERSION);
     let mut hasher = Sha256::new();
@@ -813,7 +857,10 @@ fn install_windows_update(app: &AppHandle, info: &UpdateInfo) -> Result<(), Stri
         emit_progress(
             app,
             "up_to_date",
-            format!("已在浏览器打开 v{} Win7 兼容整合包下载页", info.latest_version),
+            format!(
+                "已在浏览器打开 v{} Win7 兼容整合包下载页",
+                info.latest_version
+            ),
             Some(info.clone()),
         );
         return Ok(());
@@ -823,10 +870,7 @@ fn install_windows_update(app: &AppHandle, info: &UpdateInfo) -> Result<(), Stri
         .download_url
         .as_deref()
         .ok_or_else(|| "未找到匹配的 Windows 更新包".to_string())?;
-    let asset_name = info
-        .asset_name
-        .as_deref()
-        .unwrap_or("KuroCat-update.exe");
+    let asset_name = info.asset_name.as_deref().unwrap_or("KuroCat-update.exe");
 
     emit_progress(
         app,
@@ -953,7 +997,9 @@ fn install_macos_update(app: &AppHandle, info: &UpdateInfo) -> Result<(), String
             "-H",
             &format!("User-Agent: KuroCat/{}", CURRENT_VERSION),
             "-o",
-            archive_path.to_str().unwrap_or("/tmp/KuroCat-update.app.tar.gz"),
+            archive_path
+                .to_str()
+                .unwrap_or("/tmp/KuroCat-update.app.tar.gz"),
             url,
         ])
         .output()
@@ -976,7 +1022,11 @@ fn install_macos_update(app: &AppHandle, info: &UpdateInfo) -> Result<(), String
             .output()
             .map_err(|e| format!("校验失败: {}", e))?;
         let out_str = String::from_utf8_lossy(&shasum.stdout);
-        let actual = out_str.split_whitespace().next().unwrap_or("").to_ascii_lowercase();
+        let actual = out_str
+            .split_whitespace()
+            .next()
+            .unwrap_or("")
+            .to_ascii_lowercase();
         if actual != expected_sha.to_ascii_lowercase() {
             return Err("安装包 SHA-256 校验未通过".to_string());
         }
@@ -1014,7 +1064,11 @@ fn install_macos_update(app: &AppHandle, info: &UpdateInfo) -> Result<(), String
 
     // Clear quarantine flag so macOS Gatekeeper won't block the freshly updated open-source app
     let _ = Command::new("/usr/bin/xattr")
-        .args(["-dr", "com.apple.quarantine", new_app.to_str().unwrap_or("")])
+        .args([
+            "-dr",
+            "com.apple.quarantine",
+            new_app.to_str().unwrap_or(""),
+        ])
         .status();
 
     emit_progress(
@@ -1133,7 +1187,9 @@ mod tests {
 
     #[test]
     fn sha256_extraction_validates_hex() {
-        let valid = Some("sha256:05c1be2c444f5303770f6d59e216bc0ed7b69321fc44368e4ec231405570f950".to_string());
+        let valid = Some(
+            "sha256:05c1be2c444f5303770f6d59e216bc0ed7b69321fc44368e4ec231405570f950".to_string(),
+        );
         assert_eq!(
             extract_sha256(&valid).as_deref(),
             Some("05c1be2c444f5303770f6d59e216bc0ed7b69321fc44368e4ec231405570f950")
@@ -1165,7 +1221,9 @@ mod tests {
         let rel: GhRelease = serde_json::from_str(sample).expect("parse mirror json");
         assert!(is_newer_version(&rel.tag_name, CURRENT_VERSION));
         let win_asset = select_asset(&rel.assets, "windows-nsis").expect("select win nsis");
-        assert!(win_asset.browser_download_url.starts_with("https://qianyi.one/"));
+        assert!(win_asset
+            .browser_download_url
+            .starts_with("https://qianyi.one/"));
         assert_eq!(
             extract_sha256(&win_asset.digest).as_deref(),
             Some("05c1be2c444f5303770f6d59e216bc0ed7b69321fc44368e4ec231405570f950")
@@ -1199,14 +1257,14 @@ mod tests {
     #[test]
     fn http_url_parser_handles_github_endpoints() {
         let (https, host, port, path) =
-            parse_http_url("https://api.github.com/repos/qianyiai/kurocat/releases/latest").unwrap();
+            parse_http_url("https://api.github.com/repos/qianyiai/kurocat/releases/latest")
+                .unwrap();
         assert!(https);
         assert_eq!(host, "api.github.com");
         assert_eq!(port, 443);
         assert_eq!(path, "/repos/qianyiai/kurocat/releases/latest");
 
-        let (https2, host2, port2, path2) =
-            parse_http_url("http://127.0.0.1:8080/dl?v=1").unwrap();
+        let (https2, host2, port2, path2) = parse_http_url("http://127.0.0.1:8080/dl?v=1").unwrap();
         assert!(!https2);
         assert_eq!(host2, "127.0.0.1");
         assert_eq!(port2, 8080);

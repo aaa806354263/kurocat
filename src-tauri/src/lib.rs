@@ -61,10 +61,7 @@ pub fn window_dimensions(layout: &str, scale: f64) -> (f64, f64) {
     };
     #[cfg(not(windows))]
     let (min_w, min_h) = (MIN_WINDOW_WIDTH, MIN_WINDOW_HEIGHT);
-    (
-        (bw * s).round().max(min_w),
-        (bh * s).round().max(min_h),
-    )
+    ((bw * s).round().max(min_w), (bh * s).round().max(min_h))
 }
 
 /// Clamps a dragged pet window's top-left physical position against the virtual desktop bounds
@@ -320,7 +317,11 @@ fn get_mcp_config(state: State<'_, AppState>) -> String {
 }
 
 #[tauri::command]
-fn update_settings(app: AppHandle, state: State<'_, AppState>, mut patch: AppSettings) -> AppSettings {
+fn update_settings(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    mut patch: AppSettings,
+) -> AppSettings {
     patch.scale = patch.scale.clamp(0.20, 1.50);
     let clean_breed = sanitize_cat_id(&patch.cat_breed);
     patch.cat_breed = if cat_exists(&clean_breed) {
@@ -363,7 +364,9 @@ fn update_settings(app: AppHandle, state: State<'_, AppState>, mut patch: AppSet
         let _ = set_windows_autostart(patch.autostart);
     }
 
-    state.mcp_enabled.store(patch.mcp_enabled, Ordering::Relaxed);
+    state
+        .mcp_enabled
+        .store(patch.mcp_enabled, Ordering::Relaxed);
     obs::sync_obs_server(&app, patch.obs_enabled, patch.obs_port);
 
     let next_obs_hide = patch.obs_enabled && patch.obs_hide_pet;
@@ -371,7 +374,8 @@ fn update_settings(app: AppHandle, state: State<'_, AppState>, mut patch: AppSet
         set_pet_visible(&app, !next_obs_hide);
     }
 
-    let size_changed = (patch.scale - prev_scale).abs() > 0.005 || patch.keyboard_layout != prev_layout;
+    let size_changed =
+        (patch.scale - prev_scale).abs() > 0.005 || patch.keyboard_layout != prev_layout;
     set_pet_always_on_top(&app, patch.always_on_top);
     if let Some(win) = app.get_webview_window("main") {
         if size_changed {
@@ -457,12 +461,18 @@ fn compute_side_menu_pos(
     }
 
     // Last resort on very small viewports: pick side with more space, clamped on-screen
-    let mx = if space_left >= space_right { min_x } else { max_x };
+    let mx = if space_left >= space_right {
+        min_x
+    } else {
+        max_x
+    };
     let my = (py + ph - mh).clamp(min_y, max_y);
     (mx, my)
 }
 
-fn current_pet_rect_and_monitor(app: &AppHandle) -> Option<((i32, i32, i32, i32), (i32, i32, i32, i32), f64)> {
+fn current_pet_rect_and_monitor(
+    app: &AppHandle,
+) -> Option<((i32, i32, i32, i32), (i32, i32, i32, i32), f64)> {
     let main_win = app.get_webview_window("main")?;
     let sf = main_win.scale_factor().unwrap_or(1.0);
 
@@ -492,9 +502,19 @@ fn current_pet_rect_and_monitor(app: &AppHandle) -> Option<((i32, i32, i32, i32)
         let mp = mon.position();
         let ms = mon.size();
         let taskbar_margin = (46.0 * sf).round() as i32;
-        (mp.x, mp.y, ms.width as i32, (ms.height as i32 - taskbar_margin).max(320))
+        (
+            mp.x,
+            mp.y,
+            ms.width as i32,
+            (ms.height as i32 - taskbar_margin).max(320),
+        )
     } else {
-        (0, 0, (1920.0 * sf).round() as i32, (1030.0 * sf).round() as i32)
+        (
+            0,
+            0,
+            (1920.0 * sf).round() as i32,
+            (1030.0 * sf).round() as i32,
+        )
     };
 
     Some((pet_rect, work_area, sf))
@@ -741,13 +761,13 @@ fn gesture_log(msg: &str) {
 const THROW_VELOCITY_WINDOW_MS: u64 = 70; // sample window to measure release velocity
 #[cfg(windows)]
 const THROW_MIN_SPEED: f64 = 200.0; // px/s — below this a release is a plain drop, not a throw
-// --- Gravity-projectile model, ported from the "蓝鲸桌宠" (whale_pet_standalone) original ---
-// The friction-only model felt flat ("弹射不如原版丝滑"): no gravity meant the pet just glided
-// horizontally and bled off speed uniformly, never arcing down to the taskbar and bouncing.
-// The original is a gravity throw-body: vy accelerates downward, the pet arcs to a floor at the
-// bottom of the virtual screen, bounces vertically (restitution), then slides with ground
-// friction. This is the behavior the user wants copied, so these constants mirror the original's
-// physics.py integration parameters.
+                                    // --- Gravity-projectile model, ported from the "蓝鲸桌宠" (whale_pet_standalone) original ---
+                                    // The friction-only model felt flat ("弹射不如原版丝滑"): no gravity meant the pet just glided
+                                    // horizontally and bled off speed uniformly, never arcing down to the taskbar and bouncing.
+                                    // The original is a gravity throw-body: vy accelerates downward, the pet arcs to a floor at the
+                                    // bottom of the virtual screen, bounces vertically (restitution), then slides with ground
+                                    // friction. This is the behavior the user wants copied, so these constants mirror the original's
+                                    // physics.py integration parameters.
 #[cfg(windows)]
 const GRAVITY: f64 = 1400.0; // px/s^2 — downward acceleration
 #[cfg(windows)]
@@ -764,24 +784,23 @@ const DEAD_ZONE_SPEED: f64 = 120.0; // below this AND on the floor -> pet comes 
 const MAX_SPEED: f64 = 4200.0; // soft-saturation cap for launch speed (see soft_clamp)
 #[cfg(windows)]
 const SLINGSHOT_LAUNCH_FACTOR: f64 = 12.6; // px of pull -> px/s of launch speed (rubber-band stiffness)
-// Tuning note (v5.3.5): launch power raised ~40% per Will — both throw and slingshot felt too
-// weak. MAX_SPEED 3000->4200 and SLINGSHOT_LAUNCH_FACTOR 9.0->12.6 are both x1.4, so a given
-// pull/flick now launches ~40% harder before soft-clamping. Gravity is unchanged, so the stronger
-// launch simply carries the pet further/faster along the same ballistic arc.
-// THROW_MIN_SPEED is retained as the weak-release threshold; the launch magnitude is now
-// soft-clamped to MAX_SPEED (via soft_clamp inside run_ballistic_physics) instead of a hard cap,
-// so a very hard pull saturates near 4200 rather than rocketing off-screen.
-// --- v5.3.7 tuning (Will) ---
-// Slingshot (double-click + drag) gets its OWN power multiplier so the rubber band can be tuned
-// independently from the plain drag-throw. Will asked for "+30% speed" on the double-click
-// slingshot specifically, on top of the +40% that v5.3.5 already applied to the base factor.
-// The multiplier is applied to the launch vector BEFORE the shared soft_clamp, so the boost is
-// real (not eaten by the cap) until the pet would saturate anyway.
-// v5.3.7: Will then asked to take 15% OFF the slingshot speed (1.3 -> 1.3 * 0.85 = 1.105).
-// Only the double-click slingshot is affected — the plain drag-throw keeps its v5.3.5 power.
+                                           // Tuning note (v5.3.5): launch power raised ~40% per Will — both throw and slingshot felt too
+                                           // weak. MAX_SPEED 3000->4200 and SLINGSHOT_LAUNCH_FACTOR 9.0->12.6 are both x1.4, so a given
+                                           // pull/flick now launches ~40% harder before soft-clamping. Gravity is unchanged, so the stronger
+                                           // launch simply carries the pet further/faster along the same ballistic arc.
+                                           // THROW_MIN_SPEED is retained as the weak-release threshold; the launch magnitude is now
+                                           // soft-clamped to MAX_SPEED (via soft_clamp inside run_ballistic_physics) instead of a hard cap,
+                                           // so a very hard pull saturates near 4200 rather than rocketing off-screen.
+                                           // --- v5.3.7 tuning (Will) ---
+                                           // Slingshot (double-click + drag) gets its OWN power multiplier so the rubber band can be tuned
+                                           // independently from the plain drag-throw. Will asked for "+30% speed" on the double-click
+                                           // slingshot specifically, on top of the +40% that v5.3.5 already applied to the base factor.
+                                           // The multiplier is applied to the launch vector BEFORE the shared soft_clamp, so the boost is
+                                           // real (not eaten by the cap) until the pet would saturate anyway.
+                                           // v5.3.7: Will then asked to take 15% OFF the slingshot speed (1.3 -> 1.3 * 0.85 = 1.105).
+                                           // Only the double-click slingshot is affected — the plain drag-throw keeps its v5.3.5 power.
 #[cfg(windows)]
 const SLINGSHOT_POWER_MULTIPLIER: f64 = 1.105; // 1.3 (v5.3.6) -15% => 1.105 (v5.3.7)
-
 
 /// Move the transparent pet window to a physical position, handling Win7 ULW overlay.
 #[cfg(windows)]
@@ -873,8 +892,8 @@ fn run_ballistic_physics(
     use windows_sys::Win32::Foundation::HWND;
     use windows_sys::Win32::UI::Input::KeyboardAndMouse::{GetAsyncKeyState, VK_LBUTTON};
     use windows_sys::Win32::UI::WindowsAndMessaging::{
-        GetCursorPos, GetSystemMetrics, SM_CXVIRTUALSCREEN, SM_CYVIRTUALSCREEN,
-        SM_XVIRTUALSCREEN, SM_YVIRTUALSCREEN,
+        GetCursorPos, GetSystemMetrics, SM_CXVIRTUALSCREEN, SM_CYVIRTUALSCREEN, SM_XVIRTUALSCREEN,
+        SM_YVIRTUALSCREEN,
     };
 
     // Latch the shared "in flight" flag so the cursor guard holds the window click-through-OFF
@@ -931,7 +950,11 @@ fn run_ballistic_physics(
 
     loop {
         let now = Instant::now();
-        let dt = now.duration_since(last_time).as_secs_f64().max(0.001).min(0.05);
+        let dt = now
+            .duration_since(last_time)
+            .as_secs_f64()
+            .max(0.001)
+            .min(0.05);
         last_time = now;
 
         // Gravity pulls the pet down each step (the arc that the friction model lacked).
@@ -969,10 +992,18 @@ fn run_ballistic_physics(
         // Left/right walls: reflect horizontal velocity with restitution; a weak hit stops flat.
         if wx <= min_x {
             wx = min_x;
-            vx = if vx.abs() < WALL_STOP_VX { 0.0 } else { vx.abs() * RESTITUTION };
+            vx = if vx.abs() < WALL_STOP_VX {
+                0.0
+            } else {
+                vx.abs() * RESTITUTION
+            };
         } else if wx >= max_x {
             wx = max_x;
-            vx = if vx.abs() < WALL_STOP_VX { 0.0 } else { -vx.abs() * RESTITUTION };
+            vx = if vx.abs() < WALL_STOP_VX {
+                0.0
+            } else {
+                -vx.abs() * RESTITUTION
+            };
         }
 
         // Ceiling: reflect downward.
@@ -1039,9 +1070,7 @@ async fn start_pet_drag(app: AppHandle) -> bool {
                 return false;
             }
         };
-        gesture_log(&format!(
-            "drag: ENTER hwnd={hwnd_raw} win7={is_win7}"
-        ));
+        gesture_log(&format!("drag: ENTER hwnd={hwnd_raw} win7={is_win7}"));
         let (start_wx, start_wy, win_w, win_h) = if is_win7 {
             match win7_layered::get_rect() {
                 Some((x, y, w, h)) => (x, y, w, h),
@@ -1077,7 +1106,8 @@ async fn start_pet_drag(app: AppHandle) -> bool {
             let mut samples: Vec<(Instant, i32, i32)> = Vec::with_capacity(32);
 
             loop {
-                let lbtn_down = unsafe { (GetAsyncKeyState(VK_LBUTTON as i32) as u16 & 0x8000) != 0 };
+                let lbtn_down =
+                    unsafe { (GetAsyncKeyState(VK_LBUTTON as i32) as u16 & 0x8000) != 0 };
                 if !lbtn_down {
                     break;
                 }
@@ -1186,9 +1216,7 @@ async fn start_pet_slingshot(app: AppHandle) -> bool {
                 return false;
             }
         };
-        gesture_log(&format!(
-            "sling: ENTER hwnd={hwnd_raw} win7={is_win7}"
-        ));
+        gesture_log(&format!("sling: ENTER hwnd={hwnd_raw} win7={is_win7}"));
         let (start_wx, start_wy, win_w, win_h) = if is_win7 {
             match win7_layered::get_rect() {
                 Some((x, y, w, h)) => (x, y, w, h),
@@ -1597,7 +1625,9 @@ pub fn reset_window_position(app: &AppHandle) {
         if windows_display::reset_position(app, &win) {
             return;
         }
-        let size = win.outer_size().unwrap_or(tauri::PhysicalSize::new(420, 440));
+        let size = win
+            .outer_size()
+            .unwrap_or(tauri::PhysicalSize::new(420, 440));
         let sf = win.scale_factor().unwrap_or(1.0);
         #[cfg(windows)]
         let (w_px, h_px) = if win_needs_win7_ulw() {
@@ -1885,7 +1915,7 @@ pub fn win_gentle_reassert_topmost(win: &tauri::WebviewWindow) {
 #[cfg(windows)]
 pub fn win_is_elevated() -> bool {
     use std::ffi::c_void;
-    use windows_sys::Win32::Foundation::{BOOL, CloseHandle, HANDLE};
+    use windows_sys::Win32::Foundation::{CloseHandle, BOOL, HANDLE};
     use windows_sys::Win32::System::Threading::GetCurrentProcess;
 
     #[link(name = "advapi32")]
@@ -2113,8 +2143,7 @@ fn tail_picker_captures_cursor(
     // The close button is circular in screen pixels, with separate radii in normalized space.
     radius_x > 0.0
         && radius_y > 0.0
-        && ((rx - left - radius_x) / radius_x).powi(2)
-            + ((ry - top - radius_y) / radius_y).powi(2)
+        && ((rx - left - radius_x) / radius_x).powi(2) + ((ry - top - radius_y) / radius_y).powi(2)
             <= 1.0
 }
 
@@ -2236,7 +2265,12 @@ fn start_hit_test_loop(
                 let Ok(size) = win.outer_size() else {
                     continue;
                 };
-                (pos.x, pos.y, size.width.max(1) as f64, size.height.max(1) as f64)
+                (
+                    pos.x,
+                    pos.y,
+                    size.width.max(1) as f64,
+                    size.height.max(1) as f64,
+                )
             };
             let rx = (cx - win_x) as f64 / w;
             let ry = (cy - win_y) as f64 / h;
@@ -2314,7 +2348,8 @@ fn start_hit_test_loop(
                                     } else {
                                         let app_for_top = app.clone();
                                         let _ = app.run_on_main_thread(move || {
-                                            if let Some(w) = app_for_top.get_webview_window("main") {
+                                            if let Some(w) = app_for_top.get_webview_window("main")
+                                            {
                                                 if w.is_visible().unwrap_or(false) {
                                                     win_gentle_reassert_topmost(&w);
                                                 }
@@ -2335,7 +2370,8 @@ fn start_hit_test_loop(
                                     } else {
                                         let app_for_top = app.clone();
                                         let _ = app.run_on_main_thread(move || {
-                                            if let Some(w) = app_for_top.get_webview_window("main") {
+                                            if let Some(w) = app_for_top.get_webview_window("main")
+                                            {
                                                 if w.is_visible().unwrap_or(false) {
                                                     win_gentle_reassert_topmost(&w);
                                                 }
@@ -2376,7 +2412,11 @@ fn start_hit_test_loop(
             };
             // While click-through is locked (and Alt is not held), suppress petting hover so users
             // aren't misled by squinting eyes when the cat is intentionally click-through.
-            let over_cat = if effective_locked { false } else { raw_over_cat };
+            let over_cat = if effective_locked {
+                false
+            } else {
+                raw_over_cat
+            };
 
             #[cfg(windows)]
             if is_win7_ulw {
@@ -2480,13 +2520,14 @@ fn start_hit_test_loop(
 
             // Adaptive polling interval: fast 25ms near/over pet window, low-overhead 50-65ms elsewhere!
             let near_window = rx >= -0.15 && rx <= 1.15 && ry >= -0.15 && ry <= 1.15;
-            sleep_ms = if near_window || is_drag || is_menu || picker_bounds.is_some() || alt_override {
-                25
-            } else if game_now {
-                65
-            } else {
-                50
-            };
+            sleep_ms =
+                if near_window || is_drag || is_menu || picker_bounds.is_some() || alt_override {
+                    25
+                } else if game_now {
+                    65
+                } else {
+                    50
+                };
         }
     });
 }
@@ -2740,7 +2781,9 @@ fn linux_configure_display_env() {
     // Prefer X11/XWayland when DISPLAY is available so bottom-right window placement,
     // XShape click-through, and zero-root XRecord global input work reliably across desktop environments.
     if std::env::var_os("WAYLAND_DISPLAY").is_some()
-        && std::env::var_os("DISPLAY").map(|v| !v.is_empty()).unwrap_or(false)
+        && std::env::var_os("DISPLAY")
+            .map(|v| !v.is_empty())
+            .unwrap_or(false)
         && std::env::var_os("GDK_BACKEND").is_none()
         && std::env::var_os("KUROCAT_WAYLAND").is_none()
     {
@@ -2796,7 +2839,9 @@ pub fn run() {
         if initial_settings.autostart && !registered {
             // Intent says "start with Windows" but no usable registry entry -> write one.
             match set_windows_autostart(true) {
-                Ok(()) => gesture_log("autostart: self-healed — registry entry was missing, wrote it"),
+                Ok(()) => {
+                    gesture_log("autostart: self-healed — registry entry was missing, wrote it")
+                }
                 Err(e) => gesture_log(&format!("autostart: self-heal FAILED: {e}")),
             }
         } else if !initial_settings.autostart && registered {
@@ -3158,7 +3203,10 @@ mod windows_zorder_tests {
                 windows_sys::Win32::UI::WindowsAndMessaging::GetWindowRect(model, &mut rc),
                 0
             );
-            assert_eq!(rc.top, -70, "SetWindowPos should place pet window cleanly at y=-70 without top-edge clamp");
+            assert_eq!(
+                rc.top, -70,
+                "SetWindowPos should place pet window cleanly at y=-70 without top-edge clamp"
+            );
 
             let _ = DestroyWindow(fg);
             let _ = DestroyWindow(model);
@@ -3172,20 +3220,28 @@ mod windows_zorder_tests {
     fn win7_rounded_overlay_region_clips_menu_and_toast_cleanly() {
         use windows_sys::Win32::Graphics::Gdi::{DeleteObject, PtInRegion};
         // Context menu card (radius 12) + update toast pill (radius 20)
-        let rects = vec![
-            10, 10, 224, 310, 12,
-            60, 8, 340, 42, 20,
-        ];
+        let rects = vec![10, 10, 224, 310, 12, 60, 8, 340, 42, 20];
         unsafe {
             let rgn = build_rounded_overlay_hrgn(&rects);
-            assert!(!rgn.is_null(), "CreateRoundRectRgn + CombineRgn should produce valid HRGN");
+            assert!(
+                !rgn.is_null(),
+                "CreateRoundRectRgn + CombineRgn should produce valid HRGN"
+            );
             assert_ne!(PtInRegion(rgn, 100, 150), 0, "inside context menu");
             assert_ne!(PtInRegion(rgn, 200, 24), 0, "inside update toast");
-            assert_eq!(PtInRegion(rgn, 10, 10), 0, "sharp 12px corner tip should be rounded off");
-        assert_eq!(PtInRegion(rgn, 350, 200), 0, "empty area outside overlays must be clipped away");
-        DeleteObject(rgn as _);
+            assert_eq!(
+                PtInRegion(rgn, 10, 10),
+                0,
+                "sharp 12px corner tip should be rounded off"
+            );
+            assert_eq!(
+                PtInRegion(rgn, 350, 200),
+                0,
+                "empty area outside overlays must be clipped away"
+            );
+            DeleteObject(rgn as _);
+        }
     }
-}
 }
 
 #[cfg(test)]
@@ -3199,9 +3255,20 @@ mod side_menu_layout_tests {
         let work = (0, 0, 1920, 1040);
         let menu = (266, 620);
         let (mx, my) = compute_side_menu_pos(pet, work, menu, 10, 10);
-        assert_eq!(mx, 1580 - 266 - 10, "should open cleanly to the left of the cat");
-        assert!(mx + menu.0 <= pet.0, "menu must NOT overlap the cat horizontally");
-        assert_eq!(my, 620 + 410 - 620, "should align cleanly to cat bottom edge");
+        assert_eq!(
+            mx,
+            1580 - 266 - 10,
+            "should open cleanly to the left of the cat"
+        );
+        assert!(
+            mx + menu.0 <= pet.0,
+            "menu must NOT overlap the cat horizontally"
+        );
+        assert_eq!(
+            my,
+            620 + 410 - 620,
+            "should align cleanly to cat bottom edge"
+        );
     }
 
     #[test]
@@ -3210,8 +3277,15 @@ mod side_menu_layout_tests {
         let work = (0, 0, 1920, 1040);
         let menu = (266, 620);
         let (mx, _my) = compute_side_menu_pos(pet, work, menu, 10, 10);
-        assert_eq!(mx, 16 + 315 + 10, "should flip cleanly to the right of the cat");
-        assert!(mx >= pet.0 + pet.2, "menu must NOT overlap the cat horizontally");
+        assert_eq!(
+            mx,
+            16 + 315 + 10,
+            "should flip cleanly to the right of the cat"
+        );
+        assert!(
+            mx >= pet.0 + pet.2,
+            "menu must NOT overlap the cat horizontally"
+        );
     }
 
     #[test]
@@ -3228,12 +3302,18 @@ mod side_menu_layout_tests {
         // 1920x1080 virtual desktop, 420x440 window: transparent top headroom (~75px) may go above y=0
         let (x, y) = super::clamp_pet_drag_position(500, -140, 420, 440, 0, 0, 1920, 1080);
         assert_eq!(x, 500);
-        assert_eq!(y, -75, "cat window should smoothly slide up by ~17% headroom so ears touch y=0");
+        assert_eq!(
+            y, -75,
+            "cat window should smoothly slide up by ~17% headroom so ears touch y=0"
+        );
 
         // Trying to drag way off-screen left/right/bottom keeps pet safely reachable
         let (lx, by) = super::clamp_pet_drag_position(-500, 2000, 420, 440, 0, 0, 1920, 1080);
         assert_eq!(lx, -42);
-        assert!(by <= 1080 - 290 && by >= 700, "pet body stays safely visible at bottom edge");
+        assert!(
+            by <= 1080 - 290 && by >= 700,
+            "pet body stays safely visible at bottom edge"
+        );
     }
 
     #[test]
@@ -3253,7 +3333,11 @@ mod side_menu_layout_tests {
         let mut s = crate::config::AppSettings::default();
         s.click_through_locked = true;
         let json = serde_json::to_string(&s).expect("serialize settings");
-        let parsed: crate::config::AppSettings = serde_json::from_str(&json).expect("deserialize settings");
-        assert!(parsed.click_through_locked, "clickThroughLocked must round-trip as true");
+        let parsed: crate::config::AppSettings =
+            serde_json::from_str(&json).expect("deserialize settings");
+        assert!(
+            parsed.click_through_locked,
+            "clickThroughLocked must round-trip as true"
+        );
     }
 }

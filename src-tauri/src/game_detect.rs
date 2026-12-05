@@ -312,7 +312,9 @@ pub fn classify_windows_foreground(
     }
 
     // 4) Executable located inside a major game store library directory (excluding helper tools)
-    if GAME_LIBRARY_PATH_MARKERS.iter().any(|m| path_lower.contains(m))
+    if GAME_LIBRARY_PATH_MARKERS
+        .iter()
+        .any(|m| path_lower.contains(m))
         && !NON_GAME_HELPER_WORDS.iter().any(|w| exe_name.contains(w))
     {
         return Some(clean_display_name(exe_name, window_title));
@@ -384,7 +386,11 @@ pub fn classify_macos_foreground(bundle_id: &str, app_name: &str) -> Option<Stri
         .iter()
         .any(|k| bid.contains(k) || name_lower.contains(k))
     {
-        return Some(if name.is_empty() { bid } else { name.to_string() });
+        return Some(if name.is_empty() {
+            bid
+        } else {
+            name.to_string()
+        });
     }
     None
 }
@@ -600,36 +606,90 @@ mod tests {
             Some("VALORANT")
         );
         assert_eq!(
-            classify_windows_foreground(r"D:\Games\Genshin Impact\Genshin Impact Game\YuanShen.exe", "原神", false).as_deref(),
+            classify_windows_foreground(
+                r"D:\Games\Genshin Impact\Genshin Impact Game\YuanShen.exe",
+                "原神",
+                false
+            )
+            .as_deref(),
             Some("原神")
         );
         assert_eq!(
-            classify_windows_foreground(r"D:\SteamLibrary\steamapps\common\Hollow Knight Silksong\Silksong.exe", "Silksong", false).as_deref(),
+            classify_windows_foreground(
+                r"D:\SteamLibrary\steamapps\common\Hollow Knight Silksong\Silksong.exe",
+                "Silksong",
+                false
+            )
+            .as_deref(),
             Some("Silksong")
         );
         assert_eq!(
-            classify_windows_foreground(r"C:\Program Files\Java\bin\javaw.exe", "Minecraft 1.21.4", false).as_deref(),
+            classify_windows_foreground(
+                r"C:\Program Files\Java\bin\javaw.exe",
+                "Minecraft 1.21.4",
+                false
+            )
+            .as_deref(),
             Some("Minecraft")
         );
         assert_eq!(
-            classify_windows_foreground(r"D:\Indie\MyCoolGame-Win64-Shipping.exe", "My Cool Game", false).as_deref(),
+            classify_windows_foreground(
+                r"D:\Indie\MyCoolGame-Win64-Shipping.exe",
+                "My Cool Game",
+                false
+            )
+            .as_deref(),
             Some("My Cool Game")
         );
         // Unknown D3D fullscreen game should be detected
         assert!(
-            classify_windows_foreground(r"D:\CustomGames\SpaceRacer.exe", "Space Racer", true).is_some()
+            classify_windows_foreground(r"D:\CustomGames\SpaceRacer.exe", "Space Racer", true)
+                .is_some()
         );
     }
 
     #[test]
     fn rejects_browsers_video_players_office_and_launchers() {
-        assert!(classify_windows_foreground(r"C:\Program Files\Google\Chrome\Application\chrome.exe", "YouTube", true).is_none());
-        assert!(classify_windows_foreground(r"C:\Program Files\VideoLAN\VLC\vlc.exe", "Movie.mp4", true).is_none());
-        assert!(classify_windows_foreground(r"C:\Program Files\Tencent\WeChat\WeChat.exe", "微信", false).is_none());
-        assert!(classify_windows_foreground(r"C:\Program Files (x86)\Steam\steam.exe", "Steam", false).is_none());
-        assert!(classify_windows_foreground(r"D:\SteamLibrary\steamapps\common\SomeGame\CrashReporter.exe", "Crash Reporter", false).is_none());
-        assert!(classify_windows_foreground(r"C:\Program Files\Java\bin\javaw.exe", "IntelliJ Helper", false).is_none());
+        assert!(classify_windows_foreground(
+            r"C:\Program Files\Google\Chrome\Application\chrome.exe",
+            "YouTube",
+            true
+        )
+        .is_none());
+        assert!(classify_windows_foreground(
+            r"C:\Program Files\VideoLAN\VLC\vlc.exe",
+            "Movie.mp4",
+            true
+        )
+        .is_none());
+        assert!(classify_windows_foreground(
+            r"C:\Program Files\Tencent\WeChat\WeChat.exe",
+            "微信",
+            false
+        )
+        .is_none());
+        assert!(classify_windows_foreground(
+            r"C:\Program Files (x86)\Steam\steam.exe",
+            "Steam",
+            false
+        )
+        .is_none());
+        assert!(classify_windows_foreground(
+            r"D:\SteamLibrary\steamapps\common\SomeGame\CrashReporter.exe",
+            "Crash Reporter",
+            false
+        )
+        .is_none());
+        assert!(classify_windows_foreground(
+            r"C:\Program Files\Java\bin\javaw.exe",
+            "IntelliJ Helper",
+            false
+        )
+        .is_none());
         assert!(classify_macos_foreground("com.google.Chrome", "Google Chrome").is_none());
-        assert!(classify_macos_foreground("com.riotgames.LeagueOfLegends", "League of Legends").is_some());
+        assert!(
+            classify_macos_foreground("com.riotgames.LeagueOfLegends", "League of Legends")
+                .is_some()
+        );
     }
 }

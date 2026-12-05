@@ -18,11 +18,12 @@ use windows_sys::Win32::UI::WindowsAndMessaging::{
     GetWindowLongPtrW, GetWindowRect, IsWindowVisible, LoadCursorW, PostMessageW, PostQuitMessage,
     RegisterClassExW, SendMessageW, SetCursor, SetWindowLongPtrW, SetWindowPos, ShowWindow,
     TranslateMessage, UpdateLayeredWindow, GWL_EXSTYLE, HTCAPTION, HTCLIENT, HWND_NOTOPMOST,
-    HWND_TOPMOST, IDC_ARROW, IDC_HAND, MA_NOACTIVATE, MSG, SWP_FRAMECHANGED, SWP_NOACTIVATE,
-    SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER, SW_HIDE, SW_SHOWNOACTIVATE, ULW_ALPHA, WM_APP, WM_CLOSE,
-    WM_DESTROY, WM_ENTERSIZEMOVE, WM_EXITSIZEMOVE, WM_LBUTTONDOWN, WM_MOUSEACTIVATE,
-    WM_NCLBUTTONDBLCLK, WM_NCLBUTTONDOWN, WM_RBUTTONDOWN, WM_RBUTTONUP, WM_SETCURSOR, WNDCLASSEXW,
-    WS_EX_LAYERED, WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_EX_TRANSPARENT, WS_POPUP, MA_ACTIVATE,
+    HWND_TOPMOST, IDC_ARROW, IDC_HAND, MA_ACTIVATE, MA_NOACTIVATE, MSG, SWP_FRAMECHANGED,
+    SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER, SW_HIDE, SW_SHOWNOACTIVATE, ULW_ALPHA,
+    WM_APP, WM_CLOSE, WM_DESTROY, WM_ENTERSIZEMOVE, WM_EXITSIZEMOVE, WM_LBUTTONDOWN,
+    WM_MOUSEACTIVATE, WM_NCLBUTTONDBLCLK, WM_NCLBUTTONDOWN, WM_RBUTTONDOWN, WM_RBUTTONUP,
+    WM_SETCURSOR, WNDCLASSEXW, WS_EX_LAYERED, WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_EX_TRANSPARENT,
+    WS_POPUP,
 };
 
 const WM_APP_PRESENT: u32 = WM_APP + 1;
@@ -299,9 +300,7 @@ fn present_latest_on_thread(hwnd: HWND) {
         // Optional diagnostic frame dump for automated visual verification (only when env var set)
         if count >= 6 && !h.dumped_once.load(Ordering::Relaxed) {
             if let Ok(dump_path) = std::env::var("KUROCAT_WIN7_ULW_DUMP") {
-                if !dump_path.trim().is_empty()
-                    && !h.dumped_once.swap(true, Ordering::AcqRel)
-                {
+                if !dump_path.trim().is_empty() && !h.dumped_once.swap(true, Ordering::AcqRel) {
                     let mut out = Vec::with_capacity(8 + buf.len());
                     out.extend_from_slice(&w.to_le_bytes());
                     out.extend_from_slice(&h_px.to_le_bytes());
@@ -753,7 +752,12 @@ pub fn get_rect() -> Option<(i32, i32, i32, i32)> {
     };
     unsafe {
         if GetWindowRect(h, &mut rc) != 0 {
-            Some((rc.left, rc.top, (rc.right - rc.left).max(1), (rc.bottom - rc.top).max(1)))
+            Some((
+                rc.left,
+                rc.top,
+                (rc.right - rc.left).max(1),
+                (rc.bottom - rc.top).max(1),
+            ))
         } else {
             None
         }
@@ -772,8 +776,7 @@ mod tests {
             // Fully opaque pixel (R=20, G=140, B=240, A=255) -> BGRA (240, 140, 20, 255)
             20, 140, 240, 255,
             // 50% translucent anti-aliased edge pixel (R=200, G=100, B=50, A=128)
-            200, 100, 50, 128,
-            // Soft 10% shadow pixel (R=30, G=30, B=30, A=26)
+            200, 100, 50, 128, // Soft 10% shadow pixel (R=30, G=30, B=30, A=26)
             30, 30, 30, 26,
         ];
         let mut bgra = [0u8; 16];
@@ -807,7 +810,10 @@ mod tests {
                 hinst,
                 std::ptr::null(),
             );
-            assert!(!hwnd.is_null(), "CreateWindowExW(WS_EX_LAYERED) must succeed");
+            assert!(
+                !hwnd.is_null(),
+                "CreateWindowExW(WS_EX_LAYERED) must succeed"
+            );
 
             let w = 64u32;
             let h = 64u32;

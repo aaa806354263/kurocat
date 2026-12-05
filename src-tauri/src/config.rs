@@ -539,7 +539,14 @@ pub fn create_desktop_shortcut() -> Result<String, String> {
     );
 
     let output = Command::new("powershell.exe")
-        .args(["-NoProfile", "-NonInteractive", "-WindowStyle", "Hidden", "-Command", &script])
+        .args([
+            "-NoProfile",
+            "-NonInteractive",
+            "-WindowStyle",
+            "Hidden",
+            "-Command",
+            &script,
+        ])
         .creation_flags(CREATE_NO_WINDOW)
         .output()
         .map_err(|e| format!("Failed to invoke PowerShell: {}", e))?;
@@ -586,7 +593,11 @@ mod tests {
         ];
         assert_eq!(
             normalize_tail_key_ids(&raw),
-            vec!["enter".to_string(), "np_0".to_string(), "badkey".to_string()]
+            vec![
+                "enter".to_string(),
+                "np_0".to_string(),
+                "badkey".to_string()
+            ]
         );
     }
 
