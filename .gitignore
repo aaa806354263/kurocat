@@ -18,3 +18,33 @@ android/app/src/main/assets/web/
 *.keystore
 *.apk
 *.aab
+
+# --- Rust / build ---
+*.pdb
+*.d
+src-tauri/gen/schemas/*.json.bak
+
+# --- Local build scratch (see docs/ENGINEERING.md §local build) ---
+/_build_local/
+*.bak_*
+*.bak
+.ver_bak_*/
+.old_versions_bak_*/
+
+# --- Editors / OS ---
+.vscode/
+!.vscode/extensions.json
+.idea/
+*.swp
+*.swo
+*~
+desktop.ini
+$RECYCLE.BIN/
+
+# --- Secrets (never commit) ---
+.env
+.env.*
+!.env.example
+*.pem
+*.pfx
+secrets.json

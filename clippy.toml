@@ -1,0 +1,12 @@
+# Clippy configuration.
+# Run with: cargo clippy --all-targets -- -D warnings
+
+# Tauri's generated code and macro-heavy FFI blocks legitimately trip these lints.
+msrv = "1.77"
+
+# Windows FFI (`windows-sys`) passes many small integers; the default threshold
+# flags these as "too many arguments" even though the signatures are fixed by the OS.
+too-many-arguments-threshold = 12
+
+# Allow `unsafe` blocks — this project does raw Win32 work (window positioning,
+# input hooks, registry, mutex). Unsafe is reviewed case by case, not banned.

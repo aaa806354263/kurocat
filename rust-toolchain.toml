@@ -1,0 +1,6 @@
+[toolchain]
+# Keep in sync with .github/workflows/release.yml (dtolnay/rust-toolchain@stable).
+# Pinning the channel (not the patch version) means contributors and CI use the
+# same compiler family without forcing a toolchain re-download on every release.
+channel = "stable"
+components = ["rustfmt", "clippy"]

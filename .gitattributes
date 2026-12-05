@@ -1,0 +1,69 @@
+# Normalize line endings so the tree is byte-identical on Windows and Unix.
+# The project is developed on Windows (CRLF working tree) but must not carry
+# CRLF into the repository — otherwise every `git add` rewrites whole files
+# and produces meaningless diffs (see the v5.3.6 main.ts 2878-line phantom diff).
+
+* text=auto eol=lf
+
+# Explicit text types
+*.rs      text eol=lf
+*.ts      text eol=lf
+*.tsx     text eol=lf
+*.js      text eol=lf
+*.mjs     text eol=lf
+*.json    text eol=lf
+*.toml    text eol=lf
+*.yml     text eol=lf
+*.yaml    text eol=lf
+*.md      text eol=lf
+*.html    text eol=lf
+*.css     text eol=lf
+*.nsh     text eol=lf
+*.sh      text eol=lf
+*.py      text eol=lf
+*.gradle  text eol=lf
+*.kts     text eol=lf
+*.kt      text eol=lf
+*.java    text eol=lf
+*.xml     text eol=lf
+*.plist   text eol=lf
+.gitignore      text eol=lf
+.gitattributes  text eol=lf
+.editorconfig   text eol=lf
+
+# Windows scripts must keep CRLF or they break.
+*.bat     text eol=crlf
+*.cmd     text eol=crlf
+*.ps1     text eol=crlf
+
+# Binary — never touch line endings.
+*.png     binary
+*.jpg     binary
+*.jpeg    binary
+*.gif     binary
+*.webp    binary
+*.ico     binary
+*.icns    binary
+*.bmp     binary
+*.ttf     binary
+*.otf     binary
+*.woff    binary
+*.woff2   binary
+*.exe     binary
+*.dll     binary
+*.tgz     binary
+*.zip     binary
+*.jar     binary
+*.jks     binary
+*.keystore binary
+*.apk     binary
+*.aab     binary
+*.pdb     binary
+
+# Lock files: keep them out of language stats and diffs.
+package-lock.json  linguist-generated=true -diff
+src-tauri/Cargo.lock linguist-generated=true -diff
+
+# Docs media
+docs/**  linguist-documentation=true
+website/** linguist-vendored=true

@@ -1,0 +1,191 @@
+name: CI
+
+# Quality gate for every push and pull request.
+#
+# The release workflow (release.yml) only runs on tags, so before this file existed a
+# broken commit could be merged and only discovered when someone tried to cut a release.
+# These jobs are the cheap checks that catch that early.
+
+on:
+  push:
+    branches: [main]
+    tags-ignore: ['v*']      # tags are handled by release.yml
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+# Cancel superseded runs on the same ref — saves CI minutes on rapid pushes.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  # ---------------------------------------------------------------- frontend
+  frontend:
+    name: Frontend type-check + bundle
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      # `npm run build` = `tsc && vite build`, so this covers type-checking AND bundling.
+      - name: Type-check and bundle
+        run: npm run build
+
+  # ---------------------------------------------------------------- rust lint
+  rust-lint:
+    name: Rust fmt + clippy
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+
+      - name: Cache cargo
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+
+      - name: Check formatting
+        working-directory: src-tauri
+        run: cargo fmt --all -- --check
+
+      # Keep this advisory (no -D warnings) for now: the tree predates the lint gate, so
+      # flipping it to a hard failure would block unrelated work. Tighten to
+      # `-- -D warnings` once the backlog is cleared.
+      - name: Clippy
+        working-directory: src-tauri
+        run: cargo clippy --all-targets --all-features
+
+  # ---------------------------------------------------------------- rust test
+  rust-test:
+    name: Rust tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache cargo
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+
+      - name: Install Linux system deps for Tauri
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            libwebkit2gtk-4.1-dev \
+            libappindicator3-dev \
+            librsvg2-dev \
+            patchelf \
+            libxdo-dev
+
+      - name: Run tests
+        working-directory: src-tauri
+        run: cargo test --all-features
+
+  # ---------------------------------------------------------------- windows
+  # `#[cfg(windows)]` code is NOT compiled by the Linux jobs above — this bit us once
+  # (a deleted constant broke only the Windows build while macOS/Linux stayed green).
+  # This job exists purely so Windows-only code is type-checked on every push.
+  windows-check:
+    name: Windows compile check
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Setup Rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+
+      - name: Cache cargo
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+
+      # Full frontend bundle so the tauri build script sees real assets.
+      - name: Build frontend
+        run: npm run build
+
+      - name: Clippy (Windows target)
+        working-directory: src-tauri
+        run: cargo clippy --all-targets
+
+  # ---------------------------------------------------------------- hygiene
+  hygiene:
+    name: Repo hygiene
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      # The three version sources must agree, or the produced binary reports a version
+      # that doesn't match the repo. Caught a real drift bug before.
+      - name: Verify version numbers agree
+        run: |
+          set -euo pipefail
+          PKG=$(node -p "require('./package.json').version")
+          CONF=$(node -p "require('./src-tauri/tauri.conf.json').version")
+          CARGO=$(grep -m1 '^version = ' src-tauri/Cargo.toml | sed -E 's/version = "(.*)"/\1/')
+          echo "package.json      : $PKG"
+          echo "tauri.conf.json   : $CONF"
+          echo "Cargo.toml        : $CARGO"
+          if [ "$PKG" != "$CONF" ] || [ "$PKG" != "$CARGO" ]; then
+            echo "::error::Version mismatch — package.json / tauri.conf.json / Cargo.toml must all be $PKG"
+            exit 1
+          fi
+          echo "All three agree on $PKG"
+
+      # The autostart entry and MCP/OBS ports are user-facing; a hardcoded personal path
+      # or a leaked token in the tree is a release blocker.
+      - name: Scan for hardcoded secrets
+        run: |
+          set -uo pipefail
+          PATTERN='(ghp_[A-Za-z0-9]{20,}|gho_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9]{20,}|AKIA[0-9A-Z]{16}|sk-[A-Za-z0-9]{32,})'
+          if git grep -InE "$PATTERN" -- . ':(exclude)package-lock.json' ':(exclude)src-tauri/Cargo.lock'; then
+            echo "::error::Hardcoded credential found in the tree"
+            exit 1
+          fi
+          echo "No hardcoded credentials found"
+
+      # `.gitattributes` mandates LF in the repo; a CRLF blob means someone committed
+      # with core.autocrlf=true and the next checkout will rewrite whole files.
+      - name: Reject CRLF in tracked text files
+        run: |
+          set -uo pipefail
+          BAD=$(git ls-files -z \
+            | grep -zvE '\.(png|jpg|jpeg|gif|webp|ico|icns|bmp|ttf|otf|woff|woff2|exe|dll|tgz|zip|jar|jks|keystore|apk|aab|pdb)$' \
+            | xargs -0 -r grep -lU $'\r' 2>/dev/null || true)
+          if [ -n "$BAD" ]; then
+            echo "::error::CRLF line endings found in tracked text files:"
+            echo "$BAD"
+            exit 1
+          fi
+          echo "All tracked text files use LF"
