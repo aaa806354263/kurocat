@@ -22,6 +22,29 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [5.4.0] — 2026-12-08
+
+### Changed
+- **Performance: 30 FPS active render cap** in both the 2D and 3D engines. Previously the
+  pet rendered on every display refresh (60–144 FPS); anything above ~30 FPS at pet scale
+  is imperceptible but proportionally burns WebView2/Chromium GPU and compositor time.
+- **Idle pacing fixed.** Global mouse-move and cursor events were calling `wake()` on
+  every move, which kept the render loop pinned at full frame rate even while the pet was
+  idle. They now only nudge a throttled idle frame (≥200 ms) and never promote to the
+  active loop unless the pointer actually hovers the pet. Eye/face-follow springs were
+  excluded from the "active animation" test for the same reason.
+- **Software-GPU downgrade.** The 3D engine detects SwiftShader/WARP/basic-render via
+  `WEBGL_debug_renderer_info` and, when present, clamps DPR to 1, disables MSAA, and
+  relaxes idle intervals (~100 ms awake, ~165 ms asleep). Hardware GPUs keep DPR ≤1.5.
+- `antialias: false` on the WebGL context; `transparent` window preserved.
+
+### Note
+- The dominant cost is the WebView2/Chromium process tree itself, not the cat's JS loop.
+  These changes cut render work and idle churn; they cannot yield a literal 100× drop in
+  process memory/CPU without replacing the webview runtime with a native renderer.
+
+---
+
 ## [5.3.8] — 2026-12-03
 
 ### Fixed
@@ -154,7 +177,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
-[Unreleased]: https://github.com/aaa806354263/kurocat/compare/v5.3.8...HEAD
+[Unreleased]: https://github.com/aaa806354263/kurocat/compare/v5.4.0...HEAD
+[5.4.0]: https://github.com/aaa806354263/kurocat/compare/v5.3.8...v5.4.0
 [5.3.8]: https://github.com/aaa806354263/kurocat/compare/v5.3.7...v5.3.8
 [5.3.7]: https://github.com/aaa806354263/kurocat/compare/v5.3.6...v5.3.7
 [5.3.6]: https://github.com/aaa806354263/kurocat/compare/v5.3.5...v5.3.6
