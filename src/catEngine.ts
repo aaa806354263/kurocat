@@ -952,6 +952,21 @@ export class KuroCatEngine {
     this.rafId = requestAnimationFrame(this.renderFrame);
   }
 
+  // Passive cursor tracking while idle: draw the next frame at the cheap idle rate but
+  // DO NOT reset `lastActivityAt` (that is what pins us at 60 FPS). Rate-limited to ~5 Hz
+  // so a 30 Hz mouse-event storm cannot keep even the idle timer busy.
+  private lastIdleNudgeAt = 0;
+  private wakeRenderingIdleOnly(): void {
+    if (!this.isIdlePacing || this.idleFrameTimer === null) return; // already scheduling / active
+    const now = performance.now();
+    if (now - this.lastIdleNudgeAt < 200) return;
+    this.lastIdleNudgeAt = now;
+    window.clearTimeout(this.idleFrameTimer);
+    this.idleFrameTimer = null;
+    this.isIdlePacing = false;
+    this.rafId = requestAnimationFrame(this.renderFrame);
+  }
+
   private pokeAnnoy(amount: number, now: number): void {
     if (this.catBreed === 'dafeiyu' || this.privacyMode) return;
     this.annoy = Math.max(0, Math.min(1, this.annoy + amount));
@@ -1328,7 +1343,24 @@ export class KuroCatEngine {
       return;
     }
 
-    this.wakeCat(now);
+    // PERF: A global mouse-move is a *passive* signal (the cursor is anywhere on the desktop,
+    // usually far from the pet). Previously this called wakeCat(now), which resets
+    // `lastActivityAt` on every 33ms IPC event. With the OS-level hook firing 30x/sec while
+    // the user works in other apps, `now - lastActivityAt < 3000ms` was ALWAYS true, so the
+    // renderer never reached its 18/12 FPS idle pacing and stayed pinned at 60 FPS.
+    // On machines without a hardware GPU (RDP / virtual display / Oray IddDriver) that
+    // software-rasterized 60 FPS cost 25-32% of a core at idle.
+    //
+    // Fix: keep updating the eye/paw follow targets (below) so the cat still tracks the
+    // cursor, but only nudge the idle pacer once in a while instead of resetting the
+    // activity clock. Real interaction (click / key / petting / hover) still calls
+    // wakeCat() through its own path and keeps full 60 FPS responsiveness.
+    if (now - this.lastActivityAt > IDLE_RENDER_AFTER_MS) {
+      // Already idle: peek at the new cursor position at the cheap idle rate, do not go active.
+      this.wakeRenderingIdleOnly();
+    } else {
+      this.wakeCat(now);
+    }
     // On desktop, onGlobalMouseMove carries true full-screen 0..1 coords; on embedded web, window pointermove feeds onPointerSpeedSample directly
     if (!this.embedded) {
       this.recordPointerSpeed(nx, ny, now);
@@ -1468,7 +1500,14 @@ export class KuroCatEngine {
     const now = performance.now();
     const cursorDelta = Math.hypot(relX - this.cursorRelX, relY - this.cursorRelY);
     if (relX !== this.cursorRelX || relY !== this.cursorRelY || overCat !== this.cursorOverCat) {
-      this.wakeRendering(now);
+      // PERF: `kuro-cursor` arrives from Rust every ~45ms. Only a real hover (cursor over the
+      // pet) or a hover-state change deserves full 60 FPS. A bare coordinate update while the
+      // cursor is elsewhere just feeds eye tracking, which runs fine at the idle rate.
+      if (overCat || this.cursorOverCat) {
+        this.wakeRendering(now);
+      } else {
+        this.wakeRenderingIdleOnly();
+      }
       if (cursorDelta > 0.0015) {
         this.lastCursorEyeAt = now;
       }
@@ -2027,6 +2066,9 @@ export class KuroCatEngine {
     }
 
     // Keep active animations smooth. Sleep particles continue drawing at the idle rate.
+    // PERF: eye/face follow springs are intentionally EXCLUDED here. They react to the
+    // passive 30 Hz global mouse stream, so including them kept `lastActivityAt` pinned
+    // and prevented idle pacing on every machine. Cursor-follow looks identical at 12-18 FPS.
     if (
       isCatMode &&
       (curiousNow ||
@@ -2035,10 +2077,7 @@ export class KuroCatEngine {
         this.fxParticles.some((fx) => fx.kind !== 'z') ||
         (this.sleepAmount > 0.02 && this.sleepAmount < 0.98) ||
         (wakeElapsed >= 0 && wakeElapsed < 0.65) ||
-        Math.abs(this.deskHopY) > 0.15 ||
-        Math.abs(this.eyeXSpring.v) > 0.02 ||
-        Math.abs(this.eyeYSpring.v) > 0.02 ||
-        Math.abs(this.faceTurnSpring.v) > 0.05)
+        Math.abs(this.deskHopY) > 0.15)
     ) {
       this.lastActivityAt = Math.max(this.lastActivityAt, now);
     }
